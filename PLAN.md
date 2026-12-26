@@ -561,6 +561,14 @@ Patch: `patches/0009-rendezvous-hardening.patch` (applies cleanly on top of batc
 - [x] Check run: `node --check` passes for both files. A Node HTTP test with stub modules passed 20 checks: root page, OPTIONS/CORS, bad JSON (3 cases), bad keys (4 cases), oversize 413, store/read 2 messages, `first` log, legacy store/read, test endpoint, missing key, bad GET key, queue cap at 100 (oldest dropped), and 404. A worker test with a fake database passed the error, duplicate-row, and sanitize paths.
 - [ ] Not checked: real memcached, workerpool processes, and SQLite. The Docker image still uses Ubuntu 16.04 and old Node, so a later update is needed.
 
+### 45. Manifest safe defaults and label escaping (done in local source tree; saved as a patch)
+Patch: `patches/0010-manifest-allowbackup-and-escape.patch` (applies cleanly on top of batch 9 with `git apply --check`).
+- [x] `CreateManifest.java` now writes `android:allowBackup="false"` on the `<application>` element. App data (TinyDB, files) no longer goes to cloud backup by default.
+- [x] New helper `buildserver/.../util/XmlEscape.java` escapes `&`, `<`, `>`, `"`, `'` for XML attributes. It drops control characters that are not valid in XML 1.0 and keeps valid surrogate pairs (emoji).
+- [x] `cleanName` (app name and version name) and the project-name fallback label now use `XmlEscape.escapeAttribute`. Before, a quote or `<` in the app name could break the generated `AndroidManifest.xml`. `cleanName` still turns `&` into `and` for app and version names.
+- [x] Check run: `javac` passes for `XmlEscape.java`; a Java test escapes a string with all five special characters, an emoji, and a control character, then parses the result with the JDK XML parser and gets the expected attribute value back. Null returns an empty string.
+- [ ] Not checked: `CreateManifest` was not compiled (full buildserver build needs the full toolchain and Android SDK), and no APK was built. Android 12+ device-to-device transfer may still copy data with `allowBackup=false`; strict `dataExtractionRules` needs build resource files. Cleartext HTTP stays allowed for now (`network_security_config`); changing it breaks existing apps that use `http://` URLs.
+
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
 2. Section 2 correctness items (zip slip, ReceiveBuildServlet, BuildServer defaults, SAX hardening, RestServlet expiry, Security.java parsing).

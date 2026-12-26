@@ -1,0 +1,98 @@
+--- a/appinventor/buildserver/src/com/google/appinventor/buildserver/tasks/android/CreateManifest.java
++++ b/appinventor/buildserver/src/com/google/appinventor/buildserver/tasks/android/CreateManifest.java
+@@ -2,6 +2,7 @@
+ // Copyright 2021-2025 MIT, All rights reserved
+ // Released under the Apache License, Version 2.0
+ // http://www.apache.org/licenses/LICENSE-2.0
++// Modified by App Inventor-NEXT contributors, 2026.
+ 
+ package com.google.appinventor.buildserver.tasks.android;
+ 
+@@ -12,6 +13,7 @@
+ import com.google.appinventor.buildserver.context.AndroidCompilerContext;
+ import com.google.appinventor.buildserver.interfaces.AndroidTask;
+ import com.google.appinventor.buildserver.util.PermissionConstraint;
++import com.google.appinventor.buildserver.util.XmlEscape;
+ 
+ import com.google.appinventor.components.common.YaVersion;
+ 
+@@ -244,8 +246,9 @@
+       // risk for App Inventor App end-users.
+       out.write("android:debuggable=\"false\" ");
+       // out.write("android:debuggable=\"true\" "); // DEBUGGING
++      out.write("android:allowBackup=\"false\" ");
+       if (appName.isEmpty()) {
+-        out.write("android:label=\"" + projectName + "\" ");
++        out.write("android:label=\"" + cleanName(projectName) + "\" ");
+       } else {
+         out.write("android:label=\"" + appName + "\" ");
+       }
+@@ -518,6 +521,9 @@
+   }
+ 
+   private String cleanName(String name) {
+-    return name.replace("&", "and");
++    if (name == null) {
++      return "";
++    }
++    return XmlEscape.escapeAttribute(name.replace("&", "and"));
+   }
+ }
+--- /dev/null
++++ b/appinventor/buildserver/src/com/google/appinventor/buildserver/util/XmlEscape.java
+@@ -0,0 +1,55 @@
++// Copyright 2026 App Inventor-NEXT contributors
++// Released under the Apache License, Version 2.0
++// http://www.apache.org/licenses/LICENSE-2.0
++
++package com.google.appinventor.buildserver.util;
++
++/**
++ * Escapes text for use in XML attribute values.
++ */
++public final class XmlEscape {
++  private XmlEscape() {
++  }
++
++  /**
++   * Escape a value so it is safe inside a double-quoted XML attribute.
++   * Characters that are not allowed in XML 1.0 are removed.
++   */
++  public static String escapeAttribute(String value) {
++    if (value == null) {
++      return "";
++    }
++    StringBuilder sb = new StringBuilder(value.length() + 16);
++    for (int i = 0; i < value.length(); i++) {
++      char c = value.charAt(i);
++      switch (c) {
++        case '&':
++          sb.append("&amp;");
++          break;
++        case '<':
++          sb.append("&lt;");
++          break;
++        case '>':
++          sb.append("&gt;");
++          break;
++        case '"':
++          sb.append("&quot;");
++          break;
++        case '\'':
++          sb.append("&apos;");
++          break;
++        default:
++          if (Character.isHighSurrogate(c) && i + 1 < value.length()
++              && Character.isLowSurrogate(value.charAt(i + 1))) {
++            sb.append(c).append(value.charAt(i + 1));
++            i++;
++          } else if (c == '\t' || c == '\n' || c == '\r'
++              || (c >= 0x20 && c <= 0xD7FF) || (c >= 0xE000 && c <= 0xFFFD)) {
++            sb.append(c);
++          }
++          break;
++      }
++    }
++    return sb.toString();
++  }
++}
