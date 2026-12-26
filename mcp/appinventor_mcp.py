@@ -1,0 +1,590 @@
+#!/usr/bin/env python3
+"""App Inventor-NEXT MCP server.
+
+A small, dependency-free Model Context Protocol (MCP) server over stdio.
+It exposes read-only tools for inspecting App Inventor components, blocks,
+templates, and .aia projects. It supports MCP protocol version 2024-11-05.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+import zipfile
+from pathlib import Path
+
+VERSION = "0.1.0"
+PROTOCOL_VERSION = "2024-11-05"
+SERVER_NAME = "app-inventor-next"
+RUNTIME_REL = Path("components/src/com/google/appinventor/components/runtime")
+TEMPLATES_REL = Path("appengine/war/templates")
+MESSAGES_REL = Path("blocklyeditor/src/msg/ai_blockly/messages.json")
+BLOCKS_REL = Path("blocklyeditor/src/blocks")
+MAX_ZIP_BYTES = 200 * 1024 * 1024
+TEMPLATE_FIELDS = ("name", "subtitle", "description", "screenshot", "thumbnail")
+
+
+class ToolError(Exception):
+    """An error that is reported to the MCP client as a tool failure."""
+
+
+def find_root(explicit: str | None = None) -> Path | None:
+    """Find the App Inventor source root (the directory that contains components/)."""
+    candidates: list[Path] = []
+    if explicit:
+        candidates.append(Path(explicit))
+    env_root = os.environ.get("APP_INVENTOR_ROOT")
+    if env_root:
+        candidates.append(Path(env_root))
+    here = Path(__file__).resolve().parent
+    candidates.extend([
+        here.parent,
+        here.parent / "appinventor",
+        here.parent.parent / "appinventor-sources-master" / "appinventor-sources-master" / "appinventor",
+    ])
+    for candidate in candidates:
+        if (candidate / RUNTIME_REL).is_dir():
+            return candidate.resolve()
+    return None
+
+
+def _require_root(root: Path | None) -> Path:
+    if root is None:
+        raise ToolError(
+            "App Inventor source root not found. Pass --root or set APP_INVENTOR_ROOT."
+        )
+    return root
+
+
+def _extract_balanced(text: str, open_idx: int) -> str | None:
+    """Return the text inside parentheses starting at open_idx, or None."""
+    depth = 0
+    in_string = False
+    escaped = False
+    for i in range(open_idx, len(text)):
+        char = text[i]
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            continue
+        if char == '"':
+            in_string = True
+        elif char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+            if depth == 0:
+                return text[open_idx + 1:i]
+    return None
+
+
+def _extract_annotation(text: str, name: str) -> str | None:
+    marker = "@" + name + "("
+    idx = text.find(marker)
+    if idx < 0:
+        return None
+    return _extract_balanced(text, idx + len(name) + 1)
+
+
+def _java_strings(fragment: str) -> str:
+    parts = re.findall(r'"((?:[^"\\]|\\.)*)"', fragment)
+    values = []
+    for part in parts:
+        try:
+            values.append(json.loads('"' + part + '"'))
+        except (ValueError, json.JSONDecodeError):
+            values.append(part.replace('\\"', '"'))
+    return "".join(values)
+
+
+def _annotation_field(annotation: str, field: str) -> str:
+    match = re.search(r"\b" + re.escape(field) + r"\s*=\s*", annotation)
+    if not match:
+        return ""
+    rest = annotation[match.end():]
+    if rest.lstrip().startswith('"'):
+        strings = re.match(
+            r'\s*("(?:[^"\\]|\\.)*"(?:\s*\+\s*"(?:[^"\\]|\\.)*")*)', rest, re.S
+        )
+        return _java_strings(strings.group(1)) if strings else ""
+    token = re.match(r"([^,\n]+)", rest)
+    return token.group(1).strip() if token else ""
+
+
+def _clean_text(text: str) -> str:
+    text = re.sub(r"<[^>]+>", "", text)
+    text = re.sub(r"\s+", " ", text)
+    return text.strip()
+
+
+def _component_info(java_file: Path) -> dict | None:
+    text = java_file.read_text(encoding="utf-8", errors="replace")
+    annotation = _extract_annotation(text, "DesignerComponent")
+    if annotation is None:
+        return None
+    category = _annotation_field(annotation, "category")
+    if "." in category:
+        category = category.rsplit(".", 1)[1]
+    version = _annotation_field(annotation, "version")
+    if "." in version:
+        version = version.rsplit(".", 1)[1]
+    description = _clean_text(_annotation_field(annotation, "description"))
+    return {
+        "name": java_file.stem,
+        "category": category or "UNKNOWN",
+        "version": version,
+        "description": description,
+        "file": str(java_file),
+    }
+
+
+def _member_lists(text: str) -> dict:
+    members = {"functions": [], "properties": [], "events": []}
+    kind_map = {
+        "SimpleFunction": "functions",
+        "SimpleProperty": "properties",
+        "SimpleEvent": "events",
+    }
+    for match in re.finditer(r"@(SimpleFunction|SimpleProperty|SimpleEvent)\b", text):
+        after = match.end()
+        if after < len(text) and text[after] == "(":
+            inner = _extract_balanced(text, after)
+            after = after + len(inner) + 2 if inner is not None else after + 1
+        declaration = re.match(
+            r"\s*(?:@\w+(?:\([^)]*\))?\s*)*"
+            r"(?:public|protected|private)?\s*(?:static\s+)?(?:final\s+)?"
+            r"[\w<>\[\], .?]+\s+(\w+)\s*\(",
+            text[after:after + 400],
+        )
+        if declaration:
+            bucket = members[kind_map[match.group(1)]]
+            if declaration.group(1) not in bucket:
+                bucket.append(declaration.group(1))
+    return members
+
+
+def _superclass_name(text: str) -> str | None:
+    match = re.search(r"\bclass\s+\w+(?:<[^>]*>)?\s+extends\s+([\w.]+)", text)
+    return match.group(1).rsplit(".", 1)[-1] if match else None
+
+
+def list_components(root: Path | None, query: str | None = None,
+                    category: str | None = None, limit: int = 200) -> dict:
+    root = _require_root(root)
+    runtime_dir = root / RUNTIME_REL
+    if not runtime_dir.is_dir():
+        raise ToolError(f"Runtime directory not found: {runtime_dir}")
+    query_l = (query or "").lower()
+    category_u = (category or "").upper()
+    components = []
+    for java_file in sorted(runtime_dir.rglob("*.java")):
+        info = _component_info(java_file)
+        if info is None:
+            continue
+        if query_l and query_l not in info["name"].lower() \
+                and query_l not in info["description"].lower():
+            continue
+        if category_u and info["category"].upper() != category_u:
+            continue
+        info["file"] = str(Path(info["file"]).relative_to(root))
+        components.append(info)
+    return {"count": len(components), "components": components[:limit]}
+
+
+def get_component_docs(root: Path | None, name: str) -> dict:
+    root = _require_root(root)
+    if not re.fullmatch(r"[A-Za-z0-9_]+", name or ""):
+        raise ToolError("Component name must contain only letters, digits, and underscore.")
+    runtime_dir = root / RUNTIME_REL
+    matches = sorted(runtime_dir.rglob(name + ".java"))
+    if not matches:
+        raise ToolError(f"Component not found: {name}")
+    java_file = matches[0]
+    text = java_file.read_text(encoding="utf-8", errors="replace")
+    annotation = _extract_annotation(text, "DesignerComponent")
+    description = ""
+    if annotation is not None:
+        description = _clean_text(_annotation_field(annotation, "description"))
+    doc = ""
+    annotation_idx = text.find("@DesignerComponent")
+    if annotation_idx > 0:
+        doc_start = text.rfind("/**", 0, annotation_idx)
+        if doc_start >= 0:
+            doc_end = text.find("*/", doc_start)
+            if doc_end > doc_start:
+                doc = text[doc_start + 3:doc_end].strip()
+                doc = re.sub(r"^\s*\*\s?", "", doc, flags=re.M).strip()
+    combined = {"functions": [], "properties": [], "events": []}
+    inherited_from: list[str] = []
+    seen: set[str] = set()
+    current_file: Path | None = java_file
+    while current_file is not None and current_file.stem not in seen:
+        seen.add(current_file.stem)
+        current_text = current_file.read_text(encoding="utf-8", errors="replace")
+        own = _member_lists(current_text)
+        for key, items in own.items():
+            for item in items:
+                if item not in combined[key]:
+                    combined[key].append(item)
+        parent = _superclass_name(current_text)
+        if not parent:
+            break
+        parents = sorted(runtime_dir.rglob(parent + ".java"))
+        if not parents:
+            break
+        inherited_from.append(parent)
+        current_file = parents[0]
+    return {
+        "name": name,
+        "file": str(java_file.relative_to(root)),
+        "description": description,
+        "class_doc": doc[:4000],
+        "inherited_from": inherited_from,
+        **combined,
+    }
+
+
+def search_blocks(root: Path | None, query: str, limit: int = 30) -> dict:
+    root = _require_root(root)
+    query_l = (query or "").strip().lower()
+    if not query_l:
+        raise ToolError("Query must not be empty.")
+    blocks_dir = root / BLOCKS_REL
+    blocks = []
+    if blocks_dir.is_dir():
+        for js_file in sorted(blocks_dir.glob("*.js")):
+            text = js_file.read_text(encoding="utf-8", errors="replace")
+            for match in re.finditer(r"Blockly\.Blocks\['([^']+)'\]", text):
+                block_id = match.group(1)
+                if query_l in block_id.lower():
+                    blocks.append({"id": block_id, "file": f"blocklyeditor/src/blocks/{js_file.name}"})
+                    if len(blocks) >= limit:
+                        break
+            if len(blocks) >= limit:
+                break
+    messages = []
+    messages_file = root / MESSAGES_REL
+    if messages_file.is_file():
+        try:
+            data = json.loads(messages_file.read_text(encoding="utf-8"))
+        except (ValueError, json.JSONDecodeError):
+            data = {}
+        for key, value in data.items():
+            if key == "@metadata" or not isinstance(value, str):
+                continue
+            if query_l in key.lower() or query_l in value.lower():
+                messages.append({"key": key, "text": value[:300]})
+                if len(messages) >= limit:
+                    break
+    return {"query": query, "blocks": blocks, "messages": messages}
+
+
+def _template_json(tdir: Path) -> Path | None:
+    preferred = tdir / (tdir.name + ".json")
+    if preferred.is_file():
+        return preferred
+    json_files = sorted(tdir.glob("*.json"))
+    return json_files[0] if json_files else None
+
+
+def _check_aia_entries(archive: zipfile.ZipFile) -> list[str]:
+    issues = []
+    total = 0
+    for info in archive.infolist():
+        name = info.filename
+        if name.startswith("/") or name.startswith("\\") or ".." in Path(name).parts:
+            issues.append(f"unsafe path in archive: {name}")
+        total += info.file_size
+    if total > MAX_ZIP_BYTES:
+        issues.append(f"uncompressed size is too large: {total} bytes")
+    return issues
+
+
+def template_issues(tdir: Path) -> list[str]:
+    issues: list[str] = []
+    json_file = _template_json(tdir)
+    if json_file is None:
+        return [f"missing template JSON in {tdir.name}"]
+    try:
+        data = json.loads(json_file.read_text(encoding="utf-8"))
+    except (ValueError, json.JSONDecodeError) as exc:
+        return [f"invalid JSON in {json_file.name}: {exc}"]
+    if not isinstance(data, dict):
+        return [f"{json_file.name} must contain a JSON object"]
+    for field in TEMPLATE_FIELDS:
+        value = data.get(field)
+        if not isinstance(value, str) or not value.strip():
+            issues.append(f"missing or empty field: {field}")
+    if data.get("name") and data["name"] != tdir.name:
+        issues.append(f"name '{data['name']}' does not match folder '{tdir.name}'")
+    for field in ("screenshot", "thumbnail"):
+        value = data.get(field)
+        if isinstance(value, str) and value.strip():
+            image = tdir / value
+            if not image.is_file():
+                issues.append(f"{field} file not found: {value}")
+            elif image.stat().st_size == 0:
+                issues.append(f"{field} file is empty: {value}")
+    zip_files = sorted(tdir.glob("*.zip"))
+    if not zip_files:
+        issues.append("missing template .zip file")
+    else:
+        for zip_file in zip_files:
+            try:
+                with zipfile.ZipFile(zip_file) as archive:
+                    names = set(archive.namelist())
+                    if archive.testzip() is not None:
+                        issues.append(f"corrupt zip entry in {zip_file.name}")
+                    issues.extend(_check_aia_entries(archive))
+                    if "youngandroidproject/project.properties" not in names:
+                        issues.append(f"{zip_file.name} has no youngandroidproject/project.properties")
+            except zipfile.BadZipFile:
+                issues.append(f"invalid zip file: {zip_file.name}")
+    return issues
+
+
+def list_templates(root: Path | None) -> dict:
+    root = _require_root(root)
+    templates_dir = root / TEMPLATES_REL
+    if not templates_dir.is_dir():
+        raise ToolError(f"Templates directory not found: {templates_dir}")
+    templates = []
+    for tdir in sorted(p for p in templates_dir.iterdir() if p.is_dir()):
+        issues = template_issues(tdir)
+        data: dict = {"folder": tdir.name, "ok": not issues, "issues": issues}
+        json_file = _template_json(tdir)
+        if json_file is not None:
+            try:
+                parsed = json.loads(json_file.read_text(encoding="utf-8"))
+                if isinstance(parsed, dict):
+                    for key in ("name", "subtitle", "description"):
+                        if key in parsed:
+                            data[key] = parsed[key]
+            except (ValueError, json.JSONDecodeError):
+                pass
+        templates.append(data)
+    return {"count": len(templates), "templates": templates}
+
+
+def validate_template(root: Path | None, name: str) -> dict:
+    root = _require_root(root)
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", name or ""):
+        raise ToolError("Template name must contain only letters, digits, dash, underscore.")
+    tdir = root / TEMPLATES_REL / name
+    if not tdir.is_dir():
+        raise ToolError(f"Template not found: {name}")
+    issues = template_issues(tdir)
+    return {"folder": name, "ok": not issues, "issues": issues}
+
+
+def inspect_aia(path_str: str) -> dict:
+    path = Path(path_str)
+    if not path.is_file():
+        raise ToolError(f"File not found: {path}")
+    try:
+        with zipfile.ZipFile(path) as archive:
+            names = archive.namelist()
+            issues = _check_aia_entries(archive)
+            properties: dict[str, str] = {}
+            properties_name = "youngandroidproject/project.properties"
+            if properties_name not in names:
+                issues.append("missing youngandroidproject/project.properties")
+            else:
+                raw = archive.read(properties_name)[:65536].decode("utf-8", errors="replace")
+                for line in raw.splitlines():
+                    line = line.strip()
+                    if not line or line.startswith("#") or "=" not in line:
+                        continue
+                    key, value = line.split("=", 1)
+                    properties[key.strip()] = value.strip()
+            screens = sorted(n for n in names if n.endswith(".scm"))
+            blocks = sorted(n for n in names if n.endswith(".bky"))
+            assets = sorted(n for n in names if n.startswith("assets/") and not n.endswith("/"))
+            total_size = sum(info.file_size for info in archive.infolist())
+    except zipfile.BadZipFile as exc:
+        raise ToolError(f"Not a valid .aia/zip file: {exc}") from exc
+    return {
+        "path": str(path),
+        "ok": not issues,
+        "issues": issues,
+        "entries": len(names),
+        "screens": screens,
+        "blocks_files": blocks,
+        "assets": assets,
+        "total_uncompressed_bytes": total_size,
+        "properties": properties,
+    }
+
+
+TOOLS = [
+    {
+        "name": "list_components",
+        "description": "List App Inventor components from the runtime source with category and description.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Optional text to match in name or description."},
+                "category": {"type": "string", "description": "Optional category such as USERINTERFACE or STORAGE."},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 200},
+            },
+        },
+    },
+    {
+        "name": "get_component_docs",
+        "description": "Get the description, class doc, and annotated methods of one component, including inherited members.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"name": {"type": "string", "description": "Component class name, e.g. Button."}},
+            "required": ["name"],
+        },
+    },
+    {
+        "name": "search_blocks",
+        "description": "Search Blockly block ids and App Inventor message strings.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Text to search for."},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 200, "default": 30},
+            },
+            "required": ["query"],
+        },
+    },
+    {
+        "name": "list_templates",
+        "description": "List built-in project templates and validate their files.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "validate_template",
+        "description": "Validate one built-in template folder (JSON, images, and project zip).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"name": {"type": "string", "description": "Template folder name."}},
+            "required": ["name"],
+        },
+    },
+    {
+        "name": "inspect_aia",
+        "description": "Inspect and validate an exported .aia project zip file.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"path": {"type": "string", "description": "Path to the .aia file."}},
+            "required": ["path"],
+        },
+    },
+]
+
+
+def call_tool(root: Path | None, name: str, arguments: dict) -> dict:
+    args = arguments or {}
+    if name == "list_components":
+        return list_components(root, args.get("query"), args.get("category"), int(args.get("limit", 200)))
+    if name == "get_component_docs":
+        return get_component_docs(root, args.get("name", ""))
+    if name == "search_blocks":
+        return search_blocks(root, args.get("query", ""), int(args.get("limit", 30)))
+    if name == "list_templates":
+        return list_templates(root)
+    if name == "validate_template":
+        return validate_template(root, args.get("name", ""))
+    if name == "inspect_aia":
+        return inspect_aia(args.get("path", ""))
+    raise ToolError(f"Unknown tool: {name}")
+
+
+def handle_message(root: Path | None, message: dict) -> dict | None:
+    """Handle one JSON-RPC message. Return a response, or None for notifications."""
+    method = message.get("method")
+    msg_id = message.get("id")
+    is_notification = msg_id is None
+    params = message.get("params") or {}
+    if method == "initialize":
+        result = {
+            "protocolVersion": PROTOCOL_VERSION,
+            "capabilities": {"tools": {"listChanged": False}},
+            "serverInfo": {"name": SERVER_NAME, "version": VERSION},
+            "instructions": "Read-only tools for App Inventor-NEXT components, blocks, templates, and .aia files.",
+        }
+    elif method == "ping":
+        result = {}
+    elif method == "tools/list":
+        result = {"tools": TOOLS}
+    elif method == "tools/call":
+        tool_name = params.get("name", "")
+        arguments = params.get("arguments") or {}
+        try:
+            output = call_tool(root, tool_name, arguments)
+            result = {
+                "content": [{"type": "text", "text": json.dumps(output, indent=2)}],
+                "isError": False,
+            }
+        except ToolError as exc:
+            result = {"content": [{"type": "text", "text": f"Error: {exc}"}], "isError": True}
+    elif method in ("notifications/initialized", "notifications/cancelled"):
+        return None
+    else:
+        if is_notification:
+            return None
+        return {"jsonrpc": "2.0", "id": msg_id,
+                "error": {"code": -32601, "message": f"Method not found: {method}"}}
+    if is_notification:
+        return None
+    return {"jsonrpc": "2.0", "id": msg_id, "result": result}
+
+
+def serve(root: Path | None) -> None:
+    for raw_line in sys.stdin:
+        line = raw_line.strip()
+        if not line:
+            continue
+        try:
+            message = json.loads(line)
+        except json.JSONDecodeError:
+            response = {"jsonrpc": "2.0", "id": None,
+                        "error": {"code": -32700, "message": "Parse error"}}
+            sys.stdout.write(json.dumps(response) + "\n")
+            sys.stdout.flush()
+            continue
+        if not isinstance(message, dict):
+            continue
+        response = handle_message(root, message)
+        if response is not None:
+            sys.stdout.write(json.dumps(response) + "\n")
+            sys.stdout.flush()
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="App Inventor-NEXT MCP server")
+    parser.add_argument("--root", help="Path to the appinventor source directory")
+    parser.add_argument("--check-templates", action="store_true",
+                        help="Validate all built-in templates and exit")
+    parser.add_argument("--version", action="store_true", help="Print the version and exit")
+    args = parser.parse_args(argv)
+    if args.version:
+        print(VERSION)
+        return 0
+    root = find_root(args.root)
+    if args.check_templates:
+        if root is None:
+            print("App Inventor source root not found. Pass --root.", file=sys.stderr)
+            return 2
+        report = list_templates(root)
+        print(json.dumps(report, indent=2))
+        return 0 if all(t["ok"] for t in report["templates"]) else 1
+    if args.root and root is None:
+        print(f"Not an App Inventor source root: {args.root}", file=sys.stderr)
+        return 2
+    serve(root)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
