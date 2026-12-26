@@ -481,9 +481,21 @@ Patch: `patches/0001-security-and-correctness-fixes.patch` (applies cleanly with
 - [x] GitHub CLI is logged in as `OmarTools`. Repository `OmarTools/App-Inventor-NEXT` is private.
 - [x] Repo contains the plan, license review, branding notes, MCP server and tests, and patch files. The 759 MB upstream snapshot is not uploaded yet.
 - [x] Rename + MCP + patch are pushed in separate commits.
-- [ ] Next patches: CORS in `DownloadServlet`, open redirect, cookie `SameSite` flags, zip slip, token expiry, old log4j/keyczar removal.
+- [x] Next patch batch done: see section 36 (CORS, headers, cookies, zip import limits, REST token checks).
+- [ ] Still open: open redirect, old log4j/keyczar removal, `HttpOnly` cookie flag (needs an asset-token flow first).
 - [ ] CI workflow for MCP tests and template check.
 - [ ] Decide whether to import the full upstream source into the repository (about 759 MB; largest jar 79 MB).
+
+### 36. Implementation batch 2 (done in local source tree; saved as a patch)
+Patch: `patches/0002-http-security-and-import-hardening.patch` (applies cleanly on top of batch 1 with `git apply --check`).
+- [x] `DownloadServlet` CORS: no longer reflects any `Origin` with credentials. It only allows the request's own origin, plus an optional comma-separated allowlist from the `download.cors.origin` flag. Also removed the wildcard CORS header on the 404 security response, and added `Vary: Origin`.
+- [x] `DownloadServlet` `content-disposition`: fixed the ternary precedence bug so `attachment; filename=...` is sent when `inline` is absent. File names are cleaned by new `HttpHeaderUtil.sanitizeFileName` (also used in `BuildOutputServlet`).
+- [x] Cookie flags: new `CookieUtil` sets `SameSite=Lax` and `Secure` on HTTPS (checks `X-Forwarded-Proto`). Used in `LoginServlet` (7 places), `OdeAuthFilter`, `AdminInfoServiceImpl`, and `LogoutServlet` (clear with `Max-Age=0`).
+- [x] Not set: `HttpOnly`. Reason: `blocklyeditor/src/replmgr.js` reads the `AppInventor` cookie from JavaScript to pass it to the Companion for cached assets. Next step: add a short-lived asset token endpoint, then turn `HttpOnly` on.
+- [x] `FileImporterImpl` (AIA import): rejects unsafe zip entry names (leading `/`, `\\`, `..`, `.`, NUL, names over 1024 chars). Caps entry count (flag `max.project.import.entries`, default 5000) and total extracted bytes in a streaming loop (flag `max.project.import.megs`, default 100 MB). Fixes zip slip and zip bombs.
+- [x] `RestServlet`: rejects tokens more than 60 s in the future (was only checking the 120 s age limit); JSON responses are built with `JSONObject` (no string concatenation injection); query params split on the first `=` and decode with UTF-8, with safe handling of bad percent escapes.
+- [x] Checks run: `javac` compile of `CookieUtil` and `HttpHeaderUtil` (with small servlet stubs), `CookieUtil` header output check (HTTP, HTTPS, clear), `HttpHeaderUtil.sanitizeFileName` check (paths, traversal, empty), `git apply --check` (pass), grep for old cookie code (none left).
+- [ ] Not run: full `ant` build, server Java tests, live login/download flow in a browser.
 
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).

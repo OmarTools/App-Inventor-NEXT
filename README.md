@@ -26,7 +26,7 @@ Apply the patches to a clean upstream checkout:
 ```bash
 git clone https://github.com/mit-cml/appinventor-sources.git
 cd appinventor-sources
-git apply /path/to/App-Inventor-NEXT/patches/0001-security-and-correctness-fixes.patch
+git apply /path/to/App-Inventor-NEXT/patches/*.patch
 ```
 
 ## What is in this repository

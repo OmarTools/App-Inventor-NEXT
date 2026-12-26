@@ -1,0 +1,636 @@
+--- /dev/null
++++ b/appinventor/appengine/src/com/google/appinventor/server/util/CookieUtil.java
+@@ -0,0 +1,68 @@
++// -*- mode: java; c-basic-offset: 2; -*-
++// Copyright 2026 App Inventor-NEXT contributors
++// Released under the Apache License, Version 2.0
++// http://www.apache.org/licenses/LICENSE-2.0
++
++package com.google.appinventor.server.util;
++
++import javax.servlet.http.HttpServletRequest;
++import javax.servlet.http.HttpServletResponse;
++
++/**
++ * Helpers for the App Inventor authentication cookie.
++ *
++ * <p>Sets SameSite=Lax to limit cross-site requests, and Secure when the request
++ * came over HTTPS. HttpOnly is not set yet because the live-testing client
++ * (blocklyeditor/src/replmgr.js) reads the cookie from JavaScript to pass it to
++ * the Companion for cached asset downloads. Replace that flow with a short-lived
++ * asset token, then turn HttpOnly on.
++ */
++public final class CookieUtil {
++  public static final String AUTH_COOKIE = "AppInventor";
++
++  private CookieUtil() {
++  }
++
++  /**
++   * Adds the authentication cookie to the response.
++   *
++   * @param req  the current request, used to detect HTTPS
++   * @param resp  the response
++   * @param value  the cookie value
++   */
++  public static void addAuthCookie(HttpServletRequest req, HttpServletResponse resp,
++      String value) {
++    StringBuilder header = new StringBuilder();
++    header.append(AUTH_COOKIE).append('=').append(value).append("; Path=/; SameSite=Lax");
++    if (isSecure(req)) {
++      header.append("; Secure");
++    }
++    resp.addHeader("Set-Cookie", header.toString());
++  }
++
++  /**
++   * Clears the authentication cookie in the response.
++   *
++   * @param req  the current request, used to detect HTTPS
++   * @param resp  the response
++   */
++  public static void clearAuthCookie(HttpServletRequest req, HttpServletResponse resp) {
++    StringBuilder header = new StringBuilder();
++    header.append(AUTH_COOKIE).append("=; Path=/; Max-Age=0; ")
++        .append("Expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax");
++    if (isSecure(req)) {
++      header.append("; Secure");
++    }
++    resp.addHeader("Set-Cookie", header.toString());
++  }
++
++  private static boolean isSecure(HttpServletRequest req) {
++    if (req == null) {
++      return false;
++    }
++    if (req.isSecure()) {
++      return true;
++    }
++    return "https".equalsIgnoreCase(req.getHeader("X-Forwarded-Proto"));
++  }
++}
+--- /dev/null
++++ b/appinventor/appengine/src/com/google/appinventor/server/util/HttpHeaderUtil.java
+@@ -0,0 +1,43 @@
++// -*- mode: java; c-basic-offset: 2; -*-
++// Copyright 2026 App Inventor-NEXT contributors
++// Released under the Apache License, Version 2.0
++// http://www.apache.org/licenses/LICENSE-2.0
++
++package com.google.appinventor.server.util;
++
++/**
++ * Helpers for HTTP response headers.
++ */
++public final class HttpHeaderUtil {
++  private HttpHeaderUtil() {
++  }
++
++  /**
++   * Removes characters that can break or inject into a quoted filename in a
++   * Content-Disposition header. Returns a safe fallback name if nothing remains.
++   *
++   * @param fileName  the original file name
++   * @return  a safe file name
++   */
++  public static String sanitizeFileName(String fileName) {
++    if (fileName == null || fileName.isEmpty()) {
++      return "download";
++    }
++    String base = fileName;
++    int slash = Math.max(base.lastIndexOf('/'), base.lastIndexOf('\\'));
++    if (slash >= 0) {
++      base = base.substring(slash + 1);
++    }
++    StringBuilder sb = new StringBuilder(base.length());
++    for (int i = 0; i < base.length(); i++) {
++      char c = base.charAt(i);
++      if (c == '"' || c == '\\' || c == '\r' || c == '\n' || c < 0x20 || c == 0x7f) {
++        sb.append('_');
++      } else {
++        sb.append(c);
++      }
++    }
++    String cleaned = sb.toString().trim();
++    return cleaned.isEmpty() ? "download" : cleaned;
++  }
++}
+--- a/appinventor/appengine/src/com/google/appinventor/server/DownloadServlet.java
++++ b/appinventor/appengine/src/com/google/appinventor/server/DownloadServlet.java
+@@ -3,11 +3,13 @@
+ // Copyright 2011-2019 MIT, All rights reserved
+ // Released under the Apache License, Version 2.0
+ // http://www.apache.org/licenses/LICENSE-2.0
++// Modified by App Inventor-NEXT contributors, 2026.
+ 
+ package com.google.appinventor.server;
+ 
+ import com.google.appinventor.common.utils.StringUtils;
+ 
++import com.google.appinventor.server.flags.Flag;
+ import com.google.appinventor.server.ios.CertificateRequestGenerator;
+ 
+ import com.google.appinventor.server.storage.StorageIo;
+@@ -15,6 +17,7 @@
+ 
+ import com.google.appinventor.server.util.CacheHeaders;
+ import com.google.appinventor.server.util.CacheHeadersImpl;
++import com.google.appinventor.server.util.HttpHeaderUtil;
+ 
+ import com.google.appinventor.shared.rpc.ServerLayout;
+ import com.google.appinventor.shared.rpc.project.ProjectSourceZip;
+@@ -102,6 +105,9 @@
+   // Content type for response header (to avoid security vulnerabilities)
+   private static final String CONTENT_TYPE = "text/html; charset=utf-8";
+ 
++  // Optional comma-separated list of extra origins allowed to read downloads with credentials.
++  private static final Flag<String> corsOrigin = Flag.createFlag("download.cors.origin", "");
++
+   private final FileExporter fileExporter = new FileExporterImpl();
+ 
+   @Override
+@@ -285,7 +291,6 @@
+       resp.setStatus(HttpServletResponse.SC_NOT_FOUND);
+       resp.setContentType("text/plain");
+       resp.setContentLength(message.length());
+-      resp.setHeader("Access-Control-Allow-Origin", "*");
+       ServletOutputStream out = resp.getOutputStream();
+       out.write(message.getBytes());
+       out.close();
+@@ -295,17 +300,21 @@
+     }
+ 
+     resp.setStatus(statusCode);
+-    resp.setHeader("Access-Control-Allow-Origin", req.getHeader("Origin"));
+-    resp.setHeader("Access-Control-Allow-Credentials", "true");
++    String allowedOrigin = getAllowedCorsOrigin(req);
++    if (allowedOrigin != null) {
++      resp.setHeader("Access-Control-Allow-Origin", allowedOrigin);
++      resp.setHeader("Access-Control-Allow-Credentials", "true");
++      resp.setHeader("Vary", "Origin");
++    }
+ 
+     if (statusCode == HttpServletResponse.SC_OK) {
+       LOG.fine("Sending File!");
+       String fileName = downloadableFile.getFileName();
+       byte[] content = downloadableFile.getContent();
+       // Set http response information
+-      resp.setHeader(
+-        "content-disposition",
+-        req.getParameter("inline") != null ? "inline" : "attachment" + "; filename=\"" + fileName + "\"");
++      String disposition = (req.getParameter("inline") != null) ? "inline" : "attachment";
++      resp.setHeader("content-disposition",
++          disposition + "; filename=\"" + HttpHeaderUtil.sanitizeFileName(fileName) + "\"");
+       resp.setContentType(StorageUtil.getContentTypeForFilePath(fileName));
+       resp.setContentLength(content.length);
+ 
+@@ -321,6 +330,28 @@
+     }
+   }
+ 
++  private static String getAllowedCorsOrigin(HttpServletRequest req) {
++    String origin = req.getHeader("Origin");
++    if (origin == null || origin.isEmpty()) {
++      return null;
++    }
++    String configured = corsOrigin.get();
++    if (configured != null && !configured.isEmpty()) {
++      for (String candidate : configured.split(",")) {
++        if (origin.equals(candidate.trim())) {
++          return origin;
++        }
++      }
++    }
++    StringBuilder expected = new StringBuilder();
++    expected.append(req.getScheme()).append("://").append(req.getServerName());
++    int port = req.getServerPort();
++    if (port != 80 && port != 443) {
++      expected.append(':').append(port);
++    }
++    return origin.equals(expected.toString()) ? origin : null;
++  }
++
+   private static String byteArray2Hex(final byte[] hash) {
+     Formatter formatter = new Formatter();
+     for (byte b : hash) {
+--- a/appinventor/appengine/src/com/google/appinventor/server/BuildOutputServlet.java
++++ b/appinventor/appengine/src/com/google/appinventor/server/BuildOutputServlet.java
+@@ -11,6 +11,7 @@
+ import com.google.appinventor.server.storage.StorageIoInstanceHolder;
+ import com.google.appinventor.server.util.CacheHeaders;
+ import com.google.appinventor.server.util.CacheHeadersImpl;
++import com.google.appinventor.server.util.HttpHeaderUtil;
+ import com.google.appinventor.shared.rpc.Nonce;
+ import com.google.appinventor.shared.rpc.project.RawFile;
+ import com.google.appinventor.shared.storage.StorageUtil;
+@@ -130,7 +131,8 @@
+ 
+     // Set http response information
+     resp.setStatus(HttpServletResponse.SC_OK);
+-    resp.setHeader("content-disposition", "attachment; filename=\"" + fileName + "\"");
++    resp.setHeader("content-disposition",
++        "attachment; filename=\"" + HttpHeaderUtil.sanitizeFileName(fileName) + "\"");
+     resp.setContentType(StorageUtil.getContentTypeForFilePath(fileName));
+     resp.setContentLength(content.length);
+ 
+--- a/appinventor/appengine/src/com/google/appinventor/server/LoginServlet.java
++++ b/appinventor/appengine/src/com/google/appinventor/server/LoginServlet.java
+@@ -2,6 +2,7 @@
+ // Copyright 2009-2011 Google, All Rights reserved
+ // Copyright 2011-2019 MIT, All rights reserved
+ // Released under the MIT License https://raw.github.com/mit-cml/app-inventor/master/mitlicense.txt
++// Modified by App Inventor-NEXT contributors, 2026.
+ 
+ package com.google.appinventor.server;
+ 
+@@ -24,6 +25,7 @@
+ import com.google.appinventor.server.tokens.TokenException;
+ import com.google.appinventor.server.tokens.TokenProto;
+ 
++import com.google.appinventor.server.util.CookieUtil;
+ import com.google.appinventor.server.util.PasswordHash;
+ import com.google.appinventor.server.util.UriBuilder;
+ 
+@@ -73,7 +75,6 @@
+ 
+ import javax.servlet.ServletConfig;
+ import javax.servlet.ServletException;
+-import javax.servlet.http.Cookie;
+ import javax.servlet.http.HttpServlet;
+ import javax.servlet.http.HttpServletRequest;
+ import javax.servlet.http.HttpServletResponse;
+@@ -200,7 +201,7 @@
+       User user = storageIo.getUserFromEmail(data.email, true);
+       userInfo = new OdeAuthFilter.UserInfo(); // Create new userInfo object
+       userInfo.setUserId(user.getUserId()); // This effectively logs us in!
+-      out = setCookieOutput(userInfo, resp);
++      out = setCookieOutput(userInfo, req, resp);
+ //      req.getSession().setAttribute("userid", user.getUserId()); // This effectively logs us in!
+       out.println("<html><head><title>Set Your Password</title>\n");
+       out.println("</head>\n<body>\n");
+@@ -213,14 +214,14 @@
+       storageIo.cleanuppwdata();
+       return;
+     } else if (page.equals("linksent")) {
+-      out = setCookieOutput(userInfo, resp);
++      out = setCookieOutput(userInfo, req, resp);
+       out.println("<html><head><title>" + bundle.getString("linksent") + "</title></head>\n");
+       out.println("<body>\n");
+       out.println("<h1>" + bundle.getString("linksent") + "</h1>\n");
+       out.println("<p>" + bundle.getString("checkemail") + "</p>\n");
+       return;
+     } else if (page.equals("sendlink")) {
+-      out = setCookieOutput(userInfo, resp);
++      out = setCookieOutput(userInfo, req, resp);
+       out.println("<head><title>" + bundle.getString("requestreset") + "</title></head>\n");
+       out.println("<body>\n");
+       out.println("<h1>" + bundle.getString("requestlink") + "</h1>\n");
+@@ -313,9 +314,7 @@
+ 
+       String newCookie = userInfo.buildCookie(false);
+       if (newCookie != null) {
+-        Cookie cook = new Cookie("AppInventor", newCookie);
+-        cook.setPath("/");
+-        resp.addCookie(cook);
++        CookieUtil.addAuthCookie(req, resp, newCookie);
+       }
+ 
+       String uri = new UriBuilder("/")
+@@ -368,7 +367,7 @@
+     }
+ 
+     if (queryString == null) {
+-      out = setCookieOutput(userInfo, resp);
++      out = setCookieOutput(userInfo, req, resp);
+       out.println("queryString is null");
+       return;
+     }
+@@ -406,9 +405,7 @@
+         userInfo.setIsAdmin(user.getIsAdmin());
+         String newCookie = userInfo.buildCookie(false);
+         if (newCookie != null) {
+-          Cookie cook = new Cookie("AppInventor", newCookie);
+-          cook.setPath("/");
+-          resp.addCookie(cook);
++          CookieUtil.addAuthCookie(req, resp, newCookie);
+         }
+         resp.setStatus(resp.SC_OK);
+         return;
+@@ -504,9 +501,7 @@
+         userInfo.setUserId(user.getUserId());
+         String newCookie = userInfo.buildCookie(false);
+         if (newCookie != null) {
+-          Cookie cook = new Cookie("AppInventor", newCookie);
+-          cook.setPath("/");
+-          resp.addCookie(cook);
++          CookieUtil.addAuthCookie(req, resp, newCookie);
+         }
+         String uri = "http://" + req.getServerName();
+         String pPort = publicPort.get();
+@@ -555,9 +550,7 @@
+         userInfo.setUserId(user.getUserId());
+         String newCookie = userInfo.buildCookie(false);
+         if (newCookie != null) {
+-          Cookie cook = new Cookie("AppInventor", newCookie);
+-          cook.setPath("/");
+-          resp.addCookie(cook);
++          CookieUtil.addAuthCookie(req, resp, newCookie);
+         }
+         String uri = "http://" + req.getServerName();
+         String pPort = publicPort.get();
+@@ -612,9 +605,7 @@
+       LOG.info("newCookie = " + newCookie);
+     }
+     if (newCookie != null) {
+-      Cookie cook = new Cookie("AppInventor", newCookie);
+-      cook.setPath("/");
+-      resp.addCookie(cook);
++      CookieUtil.addAuthCookie(req, resp, newCookie);
+     }
+     String uri = "http://" + req.getServerName();
+     String pPort = publicPort.get();
+@@ -791,14 +782,12 @@
+       });
+   }
+ 
+-  private PrintWriter setCookieOutput(OdeAuthFilter.UserInfo userInfo, HttpServletResponse resp)
+-    throws IOException {
++  private PrintWriter setCookieOutput(OdeAuthFilter.UserInfo userInfo, HttpServletRequest req,
++      HttpServletResponse resp) throws IOException {
+     if (userInfo != null) {     // if we never had logged in, this will be null!
+       String newCookie = userInfo.buildCookie(true);
+       if (newCookie != null) {
+-        Cookie cook = new Cookie("AppInventor", newCookie);
+-        cook.setPath("/");
+-        resp.addCookie(cook);
++        CookieUtil.addAuthCookie(req, resp, newCookie);
+       }
+     }
+     resp.setContentType("text/html; charset=utf-8");
+--- a/appinventor/appengine/src/com/google/appinventor/server/OdeAuthFilter.java
++++ b/appinventor/appengine/src/com/google/appinventor/server/OdeAuthFilter.java
+@@ -3,10 +3,12 @@
+ // Copyright 2011-2019 MIT, All rights reserved
+ // Released under the Apache License, Version 2.0
+ // http://www.apache.org/licenses/LICENSE-2.0
++// Modified by App Inventor-NEXT contributors, 2026.
+ 
+ package com.google.appinventor.server;
+ 
+ import com.google.appinventor.server.cookieauth.CookieAuth;
++import com.google.appinventor.server.util.CookieUtil;
+ 
+ import com.google.appinventor.server.flags.Flag;
+ 
+@@ -31,7 +33,6 @@
+ import javax.servlet.ServletException;
+ import javax.servlet.ServletRequest;
+ import javax.servlet.ServletResponse;
+-import javax.servlet.http.Cookie;
+ import javax.servlet.http.HttpServletRequest;
+ import javax.servlet.http.HttpServletResponse;
+ 
+@@ -170,9 +171,7 @@
+         if (DEBUG) {
+           LOG.info("Renewing the authentication Cookie");
+         }
+-        Cookie cook = new Cookie("AppInventor", newCookie);
+-        cook.setPath("/");
+-        response.addCookie(cook);
++        CookieUtil.addAuthCookie(request, response, newCookie);
+       }
+       chain.doFilter(request, response);
+     } finally {
+--- a/appinventor/appengine/src/com/google/appinventor/server/AdminInfoServiceImpl.java
++++ b/appinventor/appengine/src/com/google/appinventor/server/AdminInfoServiceImpl.java
+@@ -2,6 +2,7 @@
+ // Copyright 2015-2019 MIT, All rights reserved
+ // Released under the Apache License, Version 2.0
+ // http://www.apache.org/licenses/LICENSE-2.0
++// Modified by App Inventor-NEXT contributors, 2026.
+ 
+ package com.google.appinventor.server;
+ 
+@@ -9,7 +10,6 @@
+ import java.security.spec.InvalidKeySpecException;
+ import java.util.List;
+ 
+-import javax.servlet.http.Cookie;
+ import javax.servlet.http.HttpSession;
+ 
+ import com.google.appinventor.server.flags.Flag;
+@@ -20,6 +20,7 @@
+ import com.google.appinventor.shared.rpc.user.Config;
+ import com.google.appinventor.shared.rpc.admin.AdminUser;
+ import com.google.appinventor.shared.rpc.admin.AdminInfoService;
++import com.google.appinventor.server.util.CookieUtil;
+ import com.google.appinventor.server.util.PasswordHash;
+ 
+ /**
+@@ -90,9 +91,7 @@
+       false);
+     nuser.setReadOnly(true);
+     String newCookie = nuser.buildCookie(false);
+-    Cookie cook = new Cookie("AppInventor", newCookie);
+-    cook.setPath("/");
+-    getThreadLocalResponse().addCookie(cook);
++    CookieUtil.addAuthCookie(getThreadLocalRequest(), getThreadLocalResponse(), newCookie);
+ 
+   }
+ }
+--- a/appinventor/appengine/src/com/google/appinventor/server/LogoutServlet.java
++++ b/appinventor/appengine/src/com/google/appinventor/server/LogoutServlet.java
+@@ -3,12 +3,14 @@
+ // Copyright 2011-2016 MIT, All rights reserved
+ // Released under the Apache License, Version 2.0
+ // http://www.apache.org/licenses/LICENSE-2.0
++// Modified by App Inventor-NEXT contributors, 2026.
+ 
+ package com.google.appinventor.server;
+ 
++import com.google.appinventor.server.util.CookieUtil;
++
+ import java.io.IOException;
+ 
+-import javax.servlet.http.Cookie;
+ import javax.servlet.http.HttpServletRequest;
+ import javax.servlet.http.HttpServletResponse;
+ 
+@@ -22,10 +24,7 @@
+   @Override
+   public void doGet(HttpServletRequest req, HttpServletResponse res) throws IOException {
+ 
+-    Cookie cookie = new Cookie("AppInventor", null);
+-    cookie.setPath("/");
+-    cookie.setMaxAge(0);        // This should cause it to be tossed immediately
+-    res.addCookie(cookie);
++    CookieUtil.clearAuthCookie(req, res);
+ 
+     // The code below is how you logout of Google. We have commented it out
+     // here because in LoginServlet.java we are now destroying the ACSID Cookie
+--- a/appinventor/appengine/src/com/google/appinventor/server/FileImporterImpl.java
++++ b/appinventor/appengine/src/com/google/appinventor/server/FileImporterImpl.java
+@@ -3,6 +3,7 @@
+ // Copyright 2011-2019 MIT, All rights reserved
+ // Released under the Apache License, Version 2.0
+ // http://www.apache.org/licenses/LICENSE-2.0
++// Modified by App Inventor-NEXT contributors, 2026.
+ 
+ package com.google.appinventor.server;
+ 
+@@ -53,6 +54,10 @@
+   // Maximum size of an uploaded asset, in megabytes.
+   private static final Flag<Float> maxAssetSizeMegs = Flag.createFlag("max.asset.size.megs", 15f);
+   private static final Flag<String> verifyKey = Flag.createFlag("aia.verify_key", "");
++  private static final Flag<Float> maxImportSizeMegs =
++      Flag.createFlag("max.project.import.megs", 100f);
++  private static final Flag<Integer> maxImportEntries =
++      Flag.createFlag("max.project.import.entries", 5000);
+ 
+   private static final Logger LOG = Logger.getLogger(FileImporterImpl.class.getName());
+ 
+@@ -94,6 +99,9 @@
+     }
+     boolean isProjectArchive = false;  // have we found at least one project properties file?
+     String lastOpened = "Screen1";
++    long maxImportBytes = (long) (maxImportSizeMegs.get() * 1024 * 1024);
++    long totalBytes = 0;
++    int entryCount = 0;
+     try {
+       // Extract files
+       while (true) {
+@@ -111,6 +119,16 @@
+ 
+         if (!entry.isDirectory()) {
+           String fileName = entry.getName();
++          entryCount++;
++          if (entryCount > maxImportEntries.get()) {
++            throw new FileImporterException(UploadResponse.Status.FILE_TOO_LARGE, fileName);
++          }
++          if (!isSafeEntryName(fileName)) {
++            throw new FileImporterException(UploadResponse.Status.NOT_PROJECT_ARCHIVE);
++          }
++          if (entry.getSize() > maxImportBytes) {
++            throw new FileImporterException(UploadResponse.Status.FILE_TOO_LARGE, fileName);
++          }
+ 
+           if (fileName.equals(YoungAndroidProjectService.PROJECT_PROPERTIES_FILE_NAME)) {
+             // The content for the youngandroidproject/project.properties file must be regenerated
+@@ -159,9 +177,17 @@
+               fileName = srcDirectory + '/' + StorageUtil.basename(fileName);
+             }
+ 
+-            // Get the file content from the ZipEntry.
++            // Get the file content from the ZipEntry with a total size limit.
+             ByteArrayOutputStream contentStream = new ByteArrayOutputStream();
+-            ByteStreams.copy(zin, contentStream);
++            byte[] buffer = new byte[8192];
++            int read;
++            while ((read = zin.read(buffer)) != -1) {
++              totalBytes += read;
++              if (totalBytes > maxImportBytes) {
++                throw new FileImporterException(UploadResponse.Status.FILE_TOO_LARGE, fileName);
++              }
++              contentStream.write(buffer, 0, read);
++            }
+ 
+             project.addRawFile(new RawFile(fileName, contentStream.toByteArray()));
+           }
+@@ -271,6 +297,20 @@
+   ////////////////////////////////////////////////////////////////////////////
+ 
+ 
++  private static boolean isSafeEntryName(String fileName) {
++    if (fileName == null || fileName.isEmpty() || fileName.length() > 1024
++        || fileName.startsWith("/") || fileName.startsWith("\\")
++        || fileName.indexOf('\\') >= 0 || fileName.indexOf('\0') >= 0) {
++      return false;
++    }
++    for (String segment : fileName.split("/")) {
++      if (segment.equals("..") || segment.equals(".")) {
++        return false;
++      }
++    }
++    return true;
++  }
++
+   private String determineStatus(String oldStatus, int sigResult) {
+     switch(sigResult) {
+       case 0:                  // Valid Signature
+--- a/appinventor/appengine/src/com/google/appinventor/server/RestServlet.java
++++ b/appinventor/appengine/src/com/google/appinventor/server/RestServlet.java
+@@ -2,6 +2,7 @@
+ // Copyright 2014-2021 MIT, All rights reserved
+ // Released under the Apache License, Version 2.0
+ // http://www.apache.org/licenses/LICENSE-2.0
++// Modified by App Inventor-NEXT contributors, 2026.
+ 
+ package com.google.appinventor.server;
+ 
+@@ -29,6 +30,7 @@
+ import java.io.PrintWriter;
+ 
+ import java.net.URLDecoder;
++import java.nio.charset.StandardCharsets;
+ 
+ import java.util.Date;
+ import java.util.HashMap;
+@@ -111,10 +113,9 @@
+ 
+     long offset = System.currentTimeMillis() - token.getTs();
+     offset /= 1000;  // Convert to seconds
+-    if (offset > 120) {       // Two minutes
+-      LOG.error("doGet(): Token Expired. Was valid until " + new Date(token.getTs()));
+-      fail(req, resp, 3, "Token Expired. Was valid until " +
+-        new Date(token.getTs()));
++    if (offset < -60 || offset > 120) {  // Reject future tokens and tokens older than two minutes
++      LOG.error("doGet(): Token expired or not yet valid. Timestamp: " + new Date(token.getTs()));
++      fail(req, resp, 3, "Token Expired");
+       return;
+     }
+ 
+@@ -204,7 +205,10 @@
+   private void ok(HttpServletRequest req, HttpServletResponse resp, String message) throws IOException {
+     resp.setContentType("application/json; charset=utf-8");
+     PrintWriter out = resp.getWriter();
+-    out.write("{ \"ok\": \"" + message + "\"}\n");
++    JSONObject retval = new JSONObject();
++    retval.put("ok", message);
++    out.write(retval.toString());
++    out.write("\n");
+     return;
+   }
+ 
+@@ -228,7 +232,11 @@
+     resp.setContentType("application/json; charset=utf-8");
+ //    resp.setStatus(HttpServletResponse.SC_FORBIDDEN); // Don't return an HTTP level error for now
+     PrintWriter out = resp.getWriter();
+-    out.write("{ \"error\": " + code + ", \"message\" : \"" + message + "\"}\n");
++    JSONObject retval = new JSONObject();
++    retval.put("error", code);
++    retval.put("message", message);
++    out.write(retval.toString());
++    out.write("\n");
+     return;
+   }
+ 
+@@ -239,11 +247,16 @@
+     }
+     String[] params = query.split("&");
+     for (String param : params)  {
+-      String [] nvpair = param.split("=");
++      String [] nvpair = param.split("=", 2);
+       if (nvpair.length <= 1) {
+         map.put(nvpair[0], "");
+-      } else
+-        map.put(nvpair[0], URLDecoder.decode(nvpair[1]));
++      } else {
++        try {
++          map.put(nvpair[0], URLDecoder.decode(nvpair[1], StandardCharsets.UTF_8));
++        } catch (IllegalArgumentException e) {
++          map.put(nvpair[0], "");
++        }
++      }
+     }
+     return map;
+   }

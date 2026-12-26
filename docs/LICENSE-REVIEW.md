@@ -8,7 +8,9 @@ It is a practical review, not legal advice.
 - The root `LICENSE` file of the source snapshot is the **Apache License, Version 2.0**
   (11,358 bytes).
 - Source files carry headers such as "Copyright 2011-2025 MIT" and
-  "Released under the Apache License, Version 2.0".
+  "Released under the Apache License, Version 2.0". A few older files carry an MIT
+  license header (for example `LoginServlet.java`). MIT is permissive and compatible
+  with Apache 2.0; keep those notices.
 - Apache 2.0 allows use, copying, modification, merging, publishing, distribution,
   sublicensing, and commercial use. It also includes a patent grant.
 
