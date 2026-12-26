@@ -1,0 +1,133 @@
+--- a/appinventor/misc/emulator-support/aiStarter.py
++++ b/appinventor/misc/emulator-support/aiStarter.py
+@@ -1,5 +1,6 @@
+ #!/usr/bin/python
+ # -*- coding: utf-8; fill-column: 120 -*-
++# Modified by App Inventor-NEXT contributors, 2026.
+ import os
+ import platform
+ import re
+@@ -7,7 +8,9 @@
+ import sys
+ import config
+ 
+-from bottle import run, route, response
++from urllib.parse import urlparse
++
++from bottle import request, response, route, run
+ 
+ VERSION = '%d.%d.%d%s' % (config.ANDROID_PLATFORM, config.COMPANION_VERSION, config.MINOR_VERSION, config.BUILD_EXTRAS)
+ 
+@@ -19,6 +22,42 @@
+ RESET_EMULATOR = os.path.join(PLATDIR, 'reset-emulator')
+ KILL_EMULATOR = os.path.join(PLATDIR, 'kill-emulator')
+ 
++DEVICE_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$')
++ALLOWED_HOST_SUFFIXES = ('appinventor.mit.edu',)
++
++
++def valid_device(device):
++    return bool(device and DEVICE_RE.match(device))
++
++
++def origin_allowed(source):
++    if not source:
++        return True
++    try:
++        parsed = urlparse(source)
++    except ValueError:
++        return False
++    if parsed.scheme not in ('http', 'https') or not parsed.hostname:
++        return False
++    host = parsed.hostname.lower()
++    if host in ('localhost', '127.0.0.1', '::1'):
++        return True
++    if any(host == suffix or host.endswith('.' + suffix) for suffix in ALLOWED_HOST_SUFFIXES):
++        return True
++    wanted = '%s://%s' % (parsed.scheme, parsed.netloc)
++    for item in os.environ.get('AISTARTER_ALLOWED_ORIGINS', '').split(','):
++        if item.strip().rstrip('/') == wanted:
++            return True
++    return False
++
++
++def deny_if_untrusted():
++    source = request.headers.get('Origin') or request.headers.get('Referer')
++    if origin_allowed(source):
++        return False
++    response.status = 403
++    return True
++
+ 
+ @route('/ping/')
+ def ping():
+@@ -52,6 +91,8 @@
+ 
+ @route('/start/')
+ def start():
++    if deny_if_untrusted():
++        return ''
+     subprocess.call(RUN_EMULATOR, shell=True)
+     response.headers['Access-Control-Allow-Origin'] = '*'
+     response.headers['Access-Control-Allow-Headers'] = 'origin, content-type'
+@@ -60,6 +101,8 @@
+ 
+ @route('/emulatorreset/')
+ def emulatorreset():
++    if deny_if_untrusted():
++        return ''
+     subprocess.call(RESET_EMULATOR, shell=True)
+     response.headers['Access-Control-Allow-Origin'] = '*'
+     response.headers['Access-Control-Allow-Headers'] = 'origin, content-type'
+@@ -106,6 +149,8 @@
+ 
+ @route('/reset/')
+ def reset():
++    if deny_if_untrusted():
++        return ''
+     response.headers['Access-Control-Allow-Origin'] = '*'
+     response.headers['Access-Control-Allow-Headers'] = 'origin, content-type'
+     response.headers['Content-Type'] = 'application/json'
+@@ -118,14 +163,19 @@
+ 
+ @route('/replstart/:device')
+ def replstart(device=None):
++    if deny_if_untrusted():
++        return ''
++    if not valid_device(device):
++        response.status = 400
++        return ''
+     print('Device =', device)
+     try:
+-        subprocess.check_output('"%s" -s %s forward tcp:8001 tcp:8001' % (ADB, device), shell=True)
++        subprocess.check_output([ADB, '-s', device, 'forward', 'tcp:8001', 'tcp:8001'])
+         if re.match('emulator.*', device):  # Only fake the menu key for the emulator
+-            subprocess.check_output('"%s" -s %s shell input keyevent 82' % (ADB, device), shell=True)
+-        subprocess.check_output(
+-            '"%s" -s %s shell am start -a android.intent.action.VIEW -n edu.mit.appinventor.aicompanion3/.Screen1 --ez rundirect true' % (ADB, device),
+-            shell=True)
++            subprocess.check_output([ADB, '-s', device, 'shell', 'input', 'keyevent', '82'])
++        subprocess.check_output([
++            ADB, '-s', device, 'shell', 'am', 'start', '-a', 'android.intent.action.VIEW',
++            '-n', 'edu.mit.appinventor.aicompanion3/.Screen1', '--ez', 'rundirect', 'true'])
+         response.headers['Access-Control-Allow-Origin'] = '*'
+         response.headers['Access-Control-Allow-Headers'] = 'origin, content-type'
+         return ''
+@@ -137,7 +187,7 @@
+ def checkrunning(emulator):
+     try:
+         match = None
+-        result = subprocess.check_output('"%s" devices' % ADB, shell=True)
++        result = subprocess.check_output([ADB, 'devices'])
+         lines = result.splitlines()
+         for line in lines[1:]:
+             line = str(line, 'utf-8')
+@@ -160,7 +210,7 @@
+ 
+ def killadb():
+     try:
+-        subprocess.check_output('"%s" kill-server' % ADB, shell=True)
++        subprocess.check_output([ADB, 'kill-server'])
+         print('Killed adb')
+     except subprocess.CalledProcessError as e:
+         print('Problem stopping adb : status', e.returncode)

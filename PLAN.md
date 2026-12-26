@@ -517,6 +517,20 @@ Patch: `patches/0004-build-receive-and-token-hardening.patch` (applies cleanly o
 - [x] `TokenAuthServiceImpl`: refuses to sign CloudDB, translation, or ChatBot tokens when the matching secret flag is empty (logs a severe message and returns null) instead of using an empty HMAC key.
 - [x] Checks run: `javac` compile of `ZipEntryUtil` plus a test harness (bad and good names, passes); `git apply --check` on patch 4 (pass); MCP tests 8/8 pass with real source. Not run: full `ant` build, server Java tests.
 
+### 40. Implementation batch 5 (done in local source tree; saved as a patch)
+Patch: `patches/0005-buildserver-xxe-and-starter-fixes.patch` (applies cleanly on top of batch 4 with `git apply --check`).
+- [x] `buildserver/util/ProjectUtils.extractProjectFiles`: skips directory entries, resolves canonical paths, rejects zip entries whose canonical path is outside `projectRoot`, and compares source files using canonical paths. Fixes the buildserver zip slip.
+- [x] `Web.XMLTextDecodeAsDictionary`: new `createSafeSaxParser()` disables DOCTYPE declarations where supported, disables external general/parameter entities and external DTD loading, disables XInclude, and adds an `EntityResolver` that returns empty input. Fixes XXE.
+- [x] `starter/StartSystem.java`: DEX cache directory now uses `java.io.tmpdir` + `dxcache` instead of hard-coded `/tmp/dxcache`, so it works on Windows.
+- [x] Checks run: `git apply --check` on patch 5 (pass). Not run: full `ant` build or device XXE runtime test.
+
+### 41. Implementation batch 6 (done in local source tree; saved as a patch)
+Patch: `patches/0006-aistarter-hardening.patch` (applies cleanly on top of batch 5 with `git apply --check`).
+- [x] `misc/emulator-support/aiStarter.py`: ADB calls now use argument lists without `shell=True`; `/replstart/:device` validates the device serial (first char alphanumeric, then letters/digits/`._:-`, max 128 chars) and returns 400 on bad input. Fixes shell command injection.
+- [x] State-changing routes (`/start/`, `/emulatorreset/`, `/reset/`, `/replstart/`) now require the `Origin` (or `Referer`) host to be localhost/127.0.0.1, `*.appinventor.mit.edu`, or in `AISTARTER_ALLOWED_ORIGINS`; otherwise they return 403.
+- [x] Checks run: helper tests passed for device and origin allow/deny lists (with a stub `bottle` module). New finding: vendored Bottle 0.12.13 imports removed modules (`imp`, `cgi`), so `aiStarter.py` cannot start on Python 3.12+ (fails on local Python 3.14).
+- [ ] Open: upgrade vendored Bottle or replace it with a small stdlib server. Not run: real aiStarter start and browser flow.
+
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
 2. Section 2 correctness items (zip slip, ReceiveBuildServlet, BuildServer defaults, SAX hardening, RestServlet expiry, Security.java parsing).

@@ -1,0 +1,149 @@
+--- a/appinventor/buildserver/src/com/google/appinventor/buildserver/util/ProjectUtils.java
++++ b/appinventor/buildserver/src/com/google/appinventor/buildserver/util/ProjectUtils.java
+@@ -3,6 +3,7 @@
+ // Copyright 2011-2023 MIT, All rights reserved
+ // Released under the Apache License, Version 2.0
+ // http://www.apache.org/licenses/LICENSE-2.0
++// Modified by App Inventor-NEXT contributors, 2026.
+ 
+ package com.google.appinventor.buildserver.util;
+ 
+@@ -78,15 +79,23 @@
+       throws IOException {
+     // Make sure to skip returning any file not in the src/ directory, to avoid corrupted AIAs
+     //   containing scm or bky in the assets' directory.
+-    String sourcePrefix = new File(projectRoot, SRC_FOLDER).getAbsolutePath() + SEPARATOR;
++    String rootPrefix = projectRoot.getCanonicalPath() + SEPARATOR;
++    String sourcePrefix = new File(projectRoot, SRC_FOLDER).getCanonicalPath() + SEPARATOR;
+ 
+     List<String> projectSourceFileNames = new ArrayList<>();
+ 
+     Enumeration<? extends ZipEntry> inputZipEnumeration = inputZip.entries();
+     while (inputZipEnumeration.hasMoreElements()) {
+       ZipEntry zipEntry = inputZipEnumeration.nextElement();
+-      final InputStream extractedInputStream = inputZip.getInputStream(zipEntry);
++      if (zipEntry.isDirectory()) {
++        continue;
++      }
+       File extractedFile = new File(projectRoot, zipEntry.getName());
++      String extractedCanonicalPath = extractedFile.getCanonicalPath();
++      if (!extractedCanonicalPath.startsWith(rootPrefix)) {
++        throw new IOException("Zip entry is outside the project directory: " + zipEntry.getName());
++      }
++      final InputStream extractedInputStream = inputZip.getInputStream(zipEntry);
+       LOG.info("extracting " + extractedFile.getAbsolutePath() + " from input zip");
+       Files.createParentDirs(extractedFile); // Do I need this?
+       Files.copy(
+@@ -97,8 +106,7 @@
+           },
+           extractedFile);
+ 
+-      String extractedFilePath = extractedFile.getPath();
+-      if (extractedFilePath.startsWith(sourcePrefix)) {
++      if (extractedCanonicalPath.startsWith(sourcePrefix)) {
+         projectSourceFileNames.add(extractedFile.getPath());
+       }
+     }
+--- a/appinventor/components/src/com/google/appinventor/components/runtime/Web.java
++++ b/appinventor/components/src/com/google/appinventor/components/runtime/Web.java
+@@ -3,6 +3,7 @@
+ // Copyright 2011-2022 MIT, All rights reserved
+ // Released under the Apache License, Version 2.0
+ // http://www.apache.org/licenses/LICENSE-2.0
++// Modified by App Inventor-NEXT contributors, 2026.
+ 
+ package com.google.appinventor.components.runtime;
+ 
+@@ -86,12 +87,15 @@
+ import java.util.concurrent.Future;
+ import java.util.concurrent.FutureTask;
+ 
++import javax.xml.parsers.ParserConfigurationException;
+ import javax.xml.parsers.SAXParser;
+ import javax.xml.parsers.SAXParserFactory;
+ 
+ import org.json.JSONException;
+ 
++import org.xml.sax.EntityResolver;
+ import org.xml.sax.InputSource;
++import org.xml.sax.SAXException;
+ 
+ /**
+  * Non-visible component that provides functions for HTTP GET, POST, PUT, and DELETE requests.
+@@ -1082,11 +1086,46 @@
+    * @param XmlText the JSON text to decode
+    * @return the decoded text
+    */
++  private static SAXParser createSafeSaxParser()
++      throws ParserConfigurationException, SAXException {
++    SAXParserFactory factory = SAXParserFactory.newInstance();
++    try {
++      factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
++    } catch (ParserConfigurationException | SAXException e) {
++      // Some Android parsers do not support this feature. Block external entities below.
++    }
++    try {
++      factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
++      factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
++      factory.setFeature(
++          "http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
++    } catch (ParserConfigurationException | SAXException e) {
++      // Best effort on parsers with fewer features.
++    }
++    try {
++      factory.setXIncludeAware(false);
++    } catch (UnsupportedOperationException e) {
++      // Not supported by every parser.
++    }
++    SAXParser parser = factory.newSAXParser();
++    try {
++      parser.getXMLReader().setEntityResolver(new EntityResolver() {
++        @Override
++        public InputSource resolveEntity(String publicId, String systemId) {
++          return new InputSource(new StringReader(""));
++        }
++      });
++    } catch (SAXException e) {
++      // Ignore; the reader may not allow changing the resolver.
++    }
++    return parser;
++  }
++
+   @SimpleFunction(description = "Decodes the given XML into a set of nested dictionaries that " +
+       "capture the structure and data contained in the XML. See the help for more details.")  public Object XMLTextDecodeAsDictionary(String XmlText) {
+     try {
+       XmlParser p = new XmlParser();
+-      SAXParser parser = SAXParserFactory.newInstance().newSAXParser();
++      SAXParser parser = createSafeSaxParser();
+       InputSource is = new InputSource(new StringReader(XmlText));
+       is.setEncoding("UTF-8");
+       parser.parse(is, p);
+--- a/appinventor/starter/src/edu/mit/appinventor/StartSystem.java
++++ b/appinventor/starter/src/edu/mit/appinventor/StartSystem.java
+@@ -1,3 +1,5 @@
++// Modified by App Inventor-NEXT contributors, 2026.
++
+ package edu.mit.appinventor;
+ 
+ import org.ini4j.Wini;
+@@ -146,16 +148,18 @@
+           }
+ 
+           String maxMem = "-Xmx1828m";
++          String dxCacheDir =
++              new File(System.getProperty("java.io.tmpdir"), "dxcache").getAbsolutePath();
+           ProcessBuilder buildserver = null;
+           if (System.getProperty("os.name").startsWith("Windows")) {
+               maxMem = "-Xmx1024m";
+               buildserver = new ProcessBuilder("java", maxMem, "-cp", cp,
+                 "com.google.appinventor.buildserver.BuildServer","--dexCacheDir",
+-                "/tmp/dxcache", "--childProcessRamMb", "1024");
++                dxCacheDir, "--childProcessRamMb", "1024");
+           } else {
+               buildserver = new ProcessBuilder("java", maxMem, "-cp", cp,
+                 "com.google.appinventor.buildserver.BuildServer","--dexCacheDir",
+-                "/tmp/dxcache");
++                dxCacheDir);
+           }
+           buildserver.inheritIO();
+           buildserver.directory(execDir);
