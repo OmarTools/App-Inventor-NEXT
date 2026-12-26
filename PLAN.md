@@ -1,0 +1,498 @@
+# App Inventor-NEXT - Plan and Findings
+
+This is the plan for **App Inventor-NEXT**, a fork of MIT App Inventor under the Apache
+License 2.0. It is not affiliated with or endorsed by MIT. See `NOTICE` and
+`docs/LICENSE-REVIEW.md`.
+
+Scope: audit of `C:\Users\aottw\Downloads\appinventor-sources-master\appinventor-sources-master`
+and first implementation steps. Status key: [ ] open, [x] verified/done, [~] needs decision.
+Phases 1-8 come from reading source. Phase 9 records the first implementation batch and its
+checks.
+Project size: 1,408 Java files, 288 Swift files (242 iOS component sources), 30 iOS test files,
+104 Android/appengine/buildserver test files, 61 docs markdown files.
+
+## Phase 1 - First pass (done, most items re-verified)
+
+### 1. Security (high priority)
+- [x] `server/DownloadServlet.java`: reflects any `Origin` with `Access-Control-Allow-Credentials: true`. CORS policy is attacker-controlled.
+- [x] `server/DownloadServlet.java`: `content-disposition` has operator-precedence bug (`? "inline" : "attachment" + "; filename=..."`). Filename is not escaped (header injection risk).
+- [x] `server/LoginServlet.java` (lines ~520, ~571, ~628): open redirect via unvalidated `redirect` parameter.
+- [x] `server/LoginServlet.java`: `getQueryMap` uses `split("=")` with no limit and default-charset `URLDecoder.decode`.
+- [x] `server/LoginServlet.java`, `AdminInfoServiceImpl.java`, `OdeAuthFilter.java`, `LogoutServlet.java`: cookies set only `setPath("/")`. Missing `HttpOnly`, `Secure`, `SameSite`.
+- [x] `server/util/PasswordHash.java`: PBKDF2WithHmacSHA1, 1000 iterations, 24-byte salt/hash. Weak.
+- [x] `server/util/PasswordHash.java`: `validatePassword` calls `split(":")`, `Integer.parseInt`, `fromHex` without checks. Bad hash throws unchecked exceptions.
+- [x] `shared/util/AccountUtil.java`: `new Random()` for account IDs. Use `SecureRandom`.
+- [x] `components/runtime/ReplForm.java` line 401: hard-coded HMAC key `"emulator"` in USB mode.
+- [x] `components/runtime/ReplForm.java`: hard-coded rendezvous host `rendezvous.appinventor.mit.edu`.
+
+### 2. Correctness and robustness
+- [x] `buildserver/util/ProjectUtils.java` lines 88-97: zip slip in `extractProjectFiles`. Copy the canonical-path check from `AARLibrary.java:236-240`.
+- [x] `server/ReceiveBuildServlet.java`: unauthenticated callback; no zip limit (`ByteStreams.toByteArray`), `build.status` `parseInt` can throw, `buildFileDirPath` from URI used in path.
+- [x] `server/FileImporterImpl.java`: no decompressed-size cap; arbitrary entry names accepted.
+- [x] `buildserver/BuildServer.java` lines 962-965: `isBuildRequestAllowed` allows all requests when no password is set. `requiredHosts` defaults to null.
+- [x] `buildserver/BuildServer.java` lines 685-688: retry/failure callback TODOs.
+- [x] `components/runtime/Web.java` line 1089: `XMLTextDecodeAsDictionary` SAX parser without XXE hardening.
+- [x] `components/runtime/BarChartDataModel.java` lines 32-34, 177-182: O(n) operations and sorted-x assumptions (TODO).
+- [x] `server/RestServlet.java` lines 110-122: token expiry check misses far-future timestamps.
+- [ ] `server/project/youngandroid/YoungAndroidProjectService.java` line 439: `convertCodeblocksToBlockly` is a stub.
+- [x] `server/storage/PostgreSQLStorageIo.java`: 4,191 lines; TODOs at 1542, 2379, 3525; `XXX` returns at 3721-3724.
+- [ ] `shared/util/AccountUtil.java` line 101: deprecated `new Long(...)`.
+
+### 3. Dead or deprecated code and dependencies
+- [ ] `components/runtime/FusiontablesControl.java`: dead since Google shut down Fusion Tables (2019). ~937 lines.
+- [ ] `components/runtime/MediaStore.java`: default http endpoint + deprecated `DefaultHttpClient`.
+- [ ] `components/runtime/Twitter.java`: twitter4j 3.0.5, old API.
+- [ ] `HttpUtil.java`, `CloudDB.java`, `AppinvSslSocketFactory.java`: hard-coded root certs (Comodo/MIT/ISRG/DST) in custom KeyStore.
+- [ ] `components/tests/.../ChartData2DTest.java` lines 714-718: disabled test (CloudDB mock issue).
+- [ ] `appinventor/lib/`: old jars (GWT 2.8.1-patched, Guava 14/20/27 mixed, Gson 2.1, commons-fileupload 1.2.2, commons-io 2.0.1, commons-codec 1.7, keyczar 0.66, Jetty 6.1.26, protobuf 3.0.0, twitter4j 3.0.5).
+- [ ] `@Deprecated` in Android runtime: Camera, ChartData2D, Ev3ColorSensor, Ev3GyroSensor, Ev3UltrasonicSensor, FileBase, FileUtil, FusiontablesControl, Image, ImageBot, JsonUtil, ListView, MapFactory, MediaUtil, Pedometer, Twitter, Web.
+
+### 4. CI, tests, docs
+- [x] `.github/workflows/ant.yml`: only `on: push`; no PR trigger, no checkstyle, no cache.
+- [ ] `appinventor/package.json`: mocha ^7.1.1, chai ^4.2.0, karma ^6.4.4 (old).
+- [ ] `README.md` vs `AGENTS.md`: Java version drift (11/17 vs 17).
+- [ ] Test gaps: iOS has 27 test files for 242 component sources; Android side has 104 test files total.
+
+### 5. Local blockers for any future build
+- [ ] No `ant` installed. Local Java is 21 (docs say 17).
+- [ ] `schemekit/src/picrin` is empty.
+- [ ] No `authkey` in `appengine/war/WEB-INF`.
+
+## Phase 2 - Deeper scan (done)
+
+### 6. New findings: server and tools
+- [x] `server/BuildOutputServlet.java`: nonce timeout is `7200 * 1024` seconds (about 85 days), not 2 hours. Likely a typo for `7200` seconds.
+- [x] `server/BuildOutputServlet.java`: `store=1` branch builds HTML with raw `req.getRequestURI()` (no HTML escape). Content type is `text/html`.
+- [x] `server/BuildOutputServlet.java`: `getManifest` puts the raw `Host` header into the manifest URLs (host header injection in iOS OTA plist).
+- [x] `server/BuildOutputServlet.java`: `System.err.println("Parts: ...")` debug output on every request.
+- [x] `server/tokenauth/TokenAuthServiceImpl.java`: `clouddb.secret`, `clouddb.uuid.secret`, `translator.secret`, `chatbot.secret` default to `""`. HMAC tokens are signed with an empty key when flags are unset. No startup check.
+- [x] `server/LogoutServlet.java`: logout only deletes the client cookie. No server-side revocation, so a copied cookie stays valid until idle timeout.
+- [x] `server/project/utils/Security.java`: `decryptUserId`/`decryptProjectId` only catch `NumberFormatException`. Short input makes `substring` throw `StringIndexOutOfBoundsException` (HTTP 500).
+- [x] `appengine/war/WEB-INF/web.xml`: no global security headers (CSP, X-Content-Type-Options, frame options). Login uses GET requests that change state (CSRF risk).
+- [x] `misc/emulator-support/aiStarter.py`: route `/replstart/:device` puts the URL path value into a shell command with `shell=True`. Command injection from any local web page (CORS `*`).
+- [x] `misc/emulator-support/aiStarter.py`: `/reset/` is unauthenticated and kills adb and the emulator. CORS `*` allows other sites to call it.
+- [x] `misc/emulator-support/bottle.py`: vendored Bottle 0.12.13 (2013).
+- [x] `misc/rendezvous/rendezvous.js`: `JSON.parse(data)` without try/catch can crash the server. No request body size limit. Trusts `X-Forwarded-For`. CORS `*`.
+- [x] `starter/StartSystem.java`: `--dexCacheDir /tmp/dxcache` is hard-coded on Windows too.
+- [x] `buildserver/util/Execution.java`: on Windows, rewrites quotes in command args in place. Can change argument values.
+
+### 7. New findings: iOS (Swift)
+- [x] `components-ios/src/ChartDataBase.swift`: `copy()` returns `-1`. `ChangeDataSource` and `RemoveDataSource` call `fatalError` (app crash). `ImportFromWeb` is TODO.
+- [x] `components-ios/src/Chart.swift`: container methods `add`, `setChildWidth`, `setChildHeight` are empty no-ops.
+- [x] `components-ios/src/PhoneStatus.swift`: `installUrl` is not implemented (sends error).
+- [x] `components-ios/src/BluetoothLE.swift`: 18 TODOs; many error paths are ignored or only logged.
+- [x] 49 TODO/FIXME comments in iOS Swift sources (top files: BluetoothLE 18, Ev3Constants 6, FilePicker 3, File 2, Navigation 2, Posenet 2).
+- [x] `components-ios/src/assets/`: old TensorFlow.js bundles `tfjs-1.5.2.js` and `tf-core-1.7.4.min.js`.
+- [x] `aicompanionapp/src/ViewController.swift`: logs rendezvous seed and pairing code with `NSLog` (secret in device log). Rendezvous host is hard-coded (`kDefaultRendezvousServer`).
+- [x] `aicompanionapp/src/Info.plist`: no App Transport Security settings found; check before adding cleartext endpoints.
+
+## Phase 3 - Feature and block ideas (deeper scan)
+
+Goal: find blocks and features that are missing or weak, and that would make App Inventor easier and better.
+All items below come from reading the block definitions, the Android runtime, the iOS sources, and the two `runtime.scm` files.
+
+### A. New built-in blocks (high value, low risk)
+- [x] **Try/Catch blocks (error handling).** No try/catch block exists in `blocks/control.js` (only if, for, while, choose, do-then-return, run-in-background, run-after-period). The runtime already has `try-catch` support (`buildserver/.../runtime.scm` lines 431-493) and iOS has `*exception-message*`. A `try ... catch e ... finally` block set would stop app crashes and give beginners a safe path.
+- [x] **Switch/Case block.** Only `controls_if` with elseif exists. A switch/case/default block could compile to the same if/elseif code. It is easier to read for menus and state machines.
+- [x] **Text helper blocks.** Current Text blocks: join, length, isEmpty, compare, trim, changeCase, starts_at (boolean), contains, split, split_at_spaces, segment, replace_all, is_string, reverse, replace_mappings. Missing and not exposed anywhere as blocks: find position of text (`indexOf`), character at index, repeat text N times, pad text left/right, Base64 encode/decode, URL encode/decode, hex/format, and regular expression match/replace. `yail-indexof` exists in the runtime but only for lists; Base64 and URL encoding are internal to a few components only.
+- [x] **Math helpers.** `math_bitwise` has only AND, IOR, XOR. Add NOT, shift left, shift right. Add a clamp block (`min`/`max` pair exists, so clamp is a convenience block). `math_on_list` covers list statistics, so mean/median already exist.
+- [x] **Identity/utility blocks.** No block returns a random UUID, app version/name, or package name (UUID is not used in the runtime at all). Clock covers time, but a `format date/time` convenience block could help.
+- [x] **Dictionary convenience.** Add "get with default" and "merge (combine) dicts" is already present as combine; a default-value lookup block would save an `is key in` check.
+
+### B. New or improved components
+- [x] **Clipboard read.** `Sharing.CopyToClipboard` exists, but there is no block or component method to read the clipboard (`getPrimaryClip` is not used). Add GetFromClipboard (and a change event) on Android and iOS.
+- [x] **System notifications.** No core component uses `NotificationChannel` or `NotificationCompat` (only `Texting` uses NotificationManager). Add a Notification component with channels, title/body, tap action, and cancel. Notifier only shows in-app alerts/dialogs.
+- [x] **Feature parity: iOS has components that Android core lacks.** `BluetoothLE`, `Microbit_Uart_Simple`, `MicroBlocks`, `PersonalImageClassifier`, `PersonalAudioClassifier`, `PosenetExtension`, `FaceExtension` are in `components-ios/src` but not in the Android core component list. Port them to Android core (or share a common component layer).
+- [x] **Feature parity: Android components missing on iOS.** `BluetoothServer`, `FirebaseDB`, `GameClient`, `Nxt*` (6 components), `LightSensor`, `Thermometer`, `Hygrometer`, `Serial`, `NearField`, `MediaStore`, `Twitter`, `Voting` have no iOS source file. Prioritize sensors, Serial, BluetoothServer, FirebaseDB, GameClient. (`CheckBox` and `Ev3*` exist on iOS under other file names.)
+- [x] **iOS broken or stubbed features.** `ChartDataBase.ChangeDataSource`/`RemoveDataSource` call `fatalError`. `ChartDataBase.copy` returns `-1`. `ImportFromWeb` is TODO. `AssetFetcher.loadExtensions` ignores extensions on iOS ("Loading extensions is not supported on iOS"). `Canvas` container methods are no-ops. `FilePicker` PickNewFile is a placeholder. `Ev3Motors` line 267 always returns 0. `Ev3Commands` firmware version is always empty. `Trendline` stroke style/width TODO. `BluetoothLE` has 18 TODOs with ignored errors. `Map` marker feature functions TODO. These are real feature gaps on iOS.
+- [x] **Replace dead or aging components.** `FusiontablesControl` is dead (service shut down), `Twitter` uses old API, `MediaStore` uses default `http://ai-mediaservice.appspot.com` and deprecated `DefaultHttpClient`, `YandexTranslate` may be retired. Replace with a generic cloud database/REST component and an HTTPS media storage component.
+- [x] **Web/JSON helpers.** Web already does JSON decode in Android; check iOS parity. A JSON encode block is missing from the block set (only `JsonUtil` exists internally). Add JSON encode/decode blocks.
+
+### C. Block ergonomics and polish (small changes)
+- [x] `lists_add_items` dynamic connections are disabled (TODO at `blocks/lists.js` line 122). Re-enable.
+- [x] `controls_choose` (if-return expression) has no elseif mutator (TODO at `blocks/control.js` line 24). Add it to match the `controls_if` statement block.
+- [x] `math_compare` equality/warning sockets TODO (`blocks/math.js` line 123); `math.js` line 38 number parsing TODOs.
+- [x] `warningHandler.js`: duplicate singleton components are not blocked (TODO line 640). Add a design-time warning.
+- [x] `blocks/procedures.js` TODOs: abstract string labels and clean up duplicated code; `text_join` multiple-argument TODO (`blocks/text.js` line 121).
+- [x] Android/iOS runtime mismatch: `buildserver/.../runtime.scm` has `yail-indexof`, `yail-take`, `yail-drop`, `yail-merge`, `string-to-upper-case`, `string-replace`, matrix rotate left/right, `random-fraction`; `components-ios/src/runtime.scm` uses shorter names (`indexof`, `take`, `merge`, etc.) and lacks `string-to-upper-case`. Check generated code for iOS against these names so built-in blocks do not fail.
+
+### D. Suggested feature order
+1. P1: Try/Catch blocks and Switch/Case block (largest beginner value, runtime support exists).
+2. P1: Text helper blocks (find position, char at, repeat, pad, Base64, URL encode, regex).
+3. P1: iOS crash/stub fixes (Chart data sources, copy, extensions loading, FilePicker).
+4. P2: Clipboard read, Notification component, JSON encode block, Math bit shifts.
+5. P2: Port Android-only sensors/Serial/BluetoothServer/FirebaseDB/GameClient to iOS.
+6. P2: Port iOS BLE/micro:bit/AI components to Android core.
+7. P3: Replace dead components and block polish items.
+
+## Phase 4 - App look and feel: what makes apps look old (done)
+
+Goal: find UI and feature gaps that make apps built with App Inventor look old, basic, or dated.
+All items come from reading the theme builder, runtime widgets, bundled libraries, and designer preview.
+
+### 8. Theme, colors, dark mode
+- [x] Default project theme is `AppTheme.Light.DarkActionBar` -> parent `Theme.AppCompat.Light.DarkActionBar`. Default colors are the 2014 Material 1 palette: primary `#3F51B5`, dark `#303F9F`, accent `#FF4081` (`ComponentConstants.java`). This is the biggest reason apps look dated.
+- [x] Only 4 theme choices: Classic, Device Default, Black Title Text, Dark (`YoungAndroidThemeChoicePropertyEditor.java`). No DayNight (follow phone dark mode), no Material 3 theme, no dynamic color (Material You), no high-contrast/AMOLED black option. Theme is set at compile time only.
+- [x] Bundled AndroidX libraries are 2018 versions: `appcompat-1.0.0`, `cardview-1.0.0`, `recyclerview-1.0.0`, `coordinatorlayout-1.0.0`, `core-1.9.0`, `constraintlayout-1.1.3` (`lib/android/support`). There is no `com.google.android.material` library.
+- [x] Because there is no Material Components library, apps cannot use MaterialButton, TextInputLayout, MaterialDatePicker/TimePicker, BottomNavigationView, DrawerLayout navigation, FloatingActionButton, Chip, Snackbar, BottomSheet, MaterialCardView, SearchView, or NavigationRail.
+- [x] `XmlConfig.java` writes `AppTheme` with only colorPrimary, colorPrimaryDark, colorAccent, actionBar, and dialogTheme. No per-theme statusBarColor/navigationBarColor, no light status bar flag, no splash screen theme, no ripple color, no shape appearance, no font family.
+
+### 9. Widgets that look old or basic
+- [x] `Notifier.java`: uses platform `android.app.AlertDialog` and deprecated `ProgressDialog.show()`. `ShowAlert` is a plain Toast (`toastNow`). No AppCompat/Material dialog, no Snackbar, no system notification component, no action buttons on the toast. Dialog button text is hard-coded "OK" (line 374).
+- [x] `DatePicker.java`, `TimePicker.java`: platform `DatePickerDialog`/`TimePickerDialog`. No min/max date range, no 24-hour format property, no inline picker.
+- [x] `Spinner.java`: platform `android.widget.Spinner` with `simple_spinner_item` and `select_dialog_singlechoice` layouts.
+- [x] `Slider.java`: platform `SeekBar`. Defaults are old colors: left `#FFC800`, right `#888888`, thumb `#444444`. No tick marks or value labels.
+- [x] `CircularProgress.java`, `LinearProgress.java`: platform `ProgressBar` with `android.R.attr.progressBarStyle*`; defaults hard-coded blue `#0000FF`. No Material 3 indicator.
+- [x] `ListPickerActivity.java`: full-screen plain LinearLayout with `ListView` + `EditText`. Search hint is hard-coded English "Search list...". EditText background is forced white in non-Classic mode (breaks dark theme). Rows use `simple_list_item_1`. No bottom sheet or search dialog.
+- [x] `ListAdapterWithRecyclerView.java`: rows are `CardView` with `setContentPadding(15, 15, 15, 15)` px, max elevation 3, elevation 0, `setClickable(true)` but no ripple foreground. Selection is only a background color change. No dividers, swipe actions, section headers, or animations.
+- [x] `ButtonBase.java`: Material shadow and ripple exist, but rounded corner radius is hard-coded 100f. No icon property, no elevation property, no loading state. Shape choices: default, rounded, rect, oval.
+- [x] `Image.java`: no corner radius, circle crop, or border properties.
+- [x] `TextBoxBase.java`: default EditText background. Hint, TextColor, BackgroundColor exist. No outline/filled Material style, no max length, no character counter, no error state, no leading/trailing icons. Text suggestions are disabled on API 24+ by `EclairUtil.disableSuggestions` (keyboard autocomplete is off).
+- [x] Hard-coded user-visible strings in runtime: "Search list..." (`ListPickerActivity.java:121`, `ListView.java:184`), "OK" (`Notifier.java:374`), "Permission Request", "Allow", "Refuse" (`EclairUtil.java:171-179`), plus Toasts in `Texting.java`. Not localized.
+- [x] `FontTypeface`: only 4 fonts (default, sans-serif, serif, monospace). No custom font asset (`Typeface.createFromAsset` is not used). No letter spacing, line height, or text style presets.
+- [x] `SplashActivity.java` is only for the Companion/REPL. No Android 12+ SplashScreen API theme. `XmlConfig.writeLauncher` writes background and foreground only, no `<monochrome>` layer for Android 13 themed icons; icon background is hard-coded white `#ffffff`.
+
+### 10. Third-party UI libraries are old
+- [x] `lib/osmdroid/osmdroid-5.6.6.aar` (2019) for Map. Old tile look and controls. No Google Maps or Mapbox option.
+- [x] `lib/mpandroidchart/mpandroidchart.jar` old. Chart views have no entry animation found in the runtime.
+- [x] ZXing barcode scanner uses old embedded capture activity (`com/google/zxing/client/android/AppInvCaptureActivity.java`). Not CameraX or ML Kit.
+- [x] iOS: UIKit only, no SwiftUI. `Notifier.swift` custom dialog radius 6, `UIView+Toast` old toast library, min iOS 12.0.
+
+### 11. Designer preview follows the same old look
+- [x] `YaVisibleComponentsPanel.java`: phone preview list has only "Android Material", "Android Holo", "iOS". The "Android Material" mockup is the 2014 Material look. No Android 15 / Material 3 preview, no light/dark toggle for the app preview.
+- [x] `Mock*.java` components in the designer mirror the same old widget styles.
+
+### 12. Modern UI features that are missing (ideas)
+- [ ] Bundle Material Components library; add `Theme.Material3.DayNight.NoActionBar` theme option and dynamic color support; choose a new default palette.
+- [ ] Follow system dark mode: DayNight themes and default colors that come from theme attributes.
+- [ ] New widget components: Card, Bottom Navigation/Tabs, Navigation Drawer, FAB, Snackbar, Chip, Bottom Sheet, Material Text Field (outline, helper text, error, max length, counter), Segmented Button, Number Stepper, Range Slider, Search Bar.
+- [ ] Modernize existing widgets: Material date range picker + 24-hour option; Material slider with ticks; Material 3 progress; ripple on ListView rows; ListPicker as bottom sheet; Button icon/elevation/loading; Image corner radius/circle/border; custom fonts from assets; status bar and nav bar color control.
+- [ ] System notifications component with channels (`NotificationCompat`) and Android 13 permission.
+- [ ] Splash screen API and themed (monochrome) app icon; better generated adaptive icons.
+- [ ] Predictive back and edge-to-edge on all supported versions (currently SDK 35+ inset handling only).
+- [ ] Move hard-coded runtime strings to resources and localize them.
+- [ ] Charts: upgrade MPAndroidChart, add animations and modern palette defaults.
+- [ ] iOS: SwiftUI or modern UIKit components, system materials, SF Symbols, Dynamic Type.
+- [ ] Designer preview: add Material 3 phone preview and a dark/light preview toggle.
+
+### 13. Suggested UI improvement order
+1. P1: Material Components library + Material 3 DayNight theme + dynamic color + new default palette.
+2. P1: Fix hard-coded strings and white EditText in ListPicker; switch Notifier/DatePicker/TimePicker to Material/AppCompat dialogs; turn text suggestions back on in TextBox.
+3. P1: Modernize main widgets (ListView ripple, Slider/Progress defaults, Spinner, TextBox max length/counter/error).
+4. P2: Card, FAB, Bottom Navigation, Snackbar, Search Bar, Notifications components.
+5. P2: Custom fonts, Image shapes, Button icons/elevation, Splash screen API, monochrome icon.
+6. P3: Map/chart/ZXing upgrades, iOS UI update, Material 3 designer preview.
+
+## Phase 5 - Modern devices, games, ads, and monetization (done)
+
+Goal: check what apps and games need today: ads and income, modern input, background work, push, auth, ML, and current device features.
+All items come from reading the runtime, buildserver, manifest writer, and bundled libraries.
+
+### 14. Ads and monetization (biggest gap)
+- [x] No ad support anywhere. No AdMob / Google Mobile Ads, no Google Play Services (`com.google.android.gms`), no `AdView`, no consent (UMP), no mediation or bidding. `lib/` has no ads, billing, or Play Services library.
+- [x] No in-app purchases or subscriptions. No Google Play Billing library. No product query, purchase, restore, or subscription flow.
+- [x] No Monetization category in `ComponentCategory.java`. The palette has no ad component.
+- [x] Ad SDKs cannot be added today without manual work. The buildserver only uses jars/AARs present in `lib/` via `@UsesLibraries`. It does not resolve Maven/Gradle dependencies. There is no `AD_ID` permission handling, no consent flow, no test ad IDs, and no ad pause/resume/destroy lifecycle.
+- [x] Extensions exist (buildserver handles `.aix` extensions), so AdMob could come as an extension today. But there is no official MIT ad or billing extension. A core component is better for beginners.
+- [x] No analytics or crash reporting for built apps. ACRA 4.4.0 is used only by the Companion. No Firebase Analytics, Crashlytics, or Play Console crash hook.
+- [x] No push notifications. No FCM (`firebase-messaging`), no device token, no topic subscriptions.
+- [x] No Google Play Games Services: no sign-in, achievements, leaderboards, saved games, or multiplayer. `GameClient` uses Apache HTTP and an old `code.google.com` game server. Treat it as dead.
+- [x] No in-app review or update flow (Play Core `ReviewManager`, `AppUpdateManager`).
+- [ ] Suggest: new `Monetization` category with these core components:
+  - `AdMob`: banner, interstitial, rewarded, rewarded interstitial, app open ads. Test mode property. Load/failed/closed events. Automatic UMP consent. Child-directed setting. Manifest entry for `APPLICATION_ID`. Test IDs in Companion. `AD_ID` handling.
+  - `PlayBilling`: products, subscriptions, purchase/restore events, purchase history.
+  - `Consent`: UMP privacy options and consent status.
+  - `Analytics` and crash reporting wrapper.
+  - `PushNotifications` (FCM): Android 13 permission request, token, topic subscribe, `MessageReceived` event.
+- [ ] Or ship signed official MIT extensions first (faster), then move them to core.
+- [ ] Build system work: bundle Play Services AARs and transitive libraries in `lib/`, add R8 keep rules, and merge the ads `APPLICATION_ID` meta-data. Add libraries only when the ad component is used, so ad-free apps stay small.
+
+### 15. Games: what is missing
+- [x] Input is single-touch only. `Canvas.MotionEventParser` uses `event.getAction()`, `getX()`, `getY()`. There is no `ACTION_POINTER_DOWN`, no `getPointerCount`, no pointer index. Two-finger controls (move + jump or shoot) do not work. Verified: 0 matches for pointer APIs in the runtime.
+- [x] No keyboard, D-pad, or gamepad input. 0 matches for `onKeyDown`, `onGenericMotion`, `KEYCODE_DPAD` in the runtime.
+- [x] No frame-synced game loop. `Clock` / `TimerInternal` uses `Handler.postDelayed` (default 1000 ms). It drifts and does not align to display frames. `Choreographer` / vsync is not used. No delta time.
+- [x] No sprite animation, tilemap, camera/viewport, layers, or particles. `ImageSprite` has no frame animation or sprite sheet support. `Ball` is a simple circle. Collision is AABB only. Rotated sprites collide on unrotated bounds (`Sprite.java` line 469 TODO).
+- [x] No physics helper, pathfinding, or tile grid. Only `TableArrangement` and `AbsoluteArrangement` exist for layout.
+- [x] Sound is already low latency (`SoundPool` in `Sound.java`). Vibration exists in `Sound` and `Player`. This is a good base.
+- [x] No haptics API beyond `Vibrator.vibrate`: no vibration effects or amplitude control.
+- [ ] Suggest: `FrameClock` (Choreographer-based, delta seconds), multi-touch events on `Canvas` (events with pointer ID), keyboard/gamepad events, `SpriteSheet` animation on `ImageSprite`, `TileMap` component (Tiled JSON import), `Joystick` and `D-Pad` UI components, `ParticleEmitter`, haptics, and simple physics blocks (velocity, gravity, bounce).
+- [ ] Add Play Games achievements and leaderboards for games (see section 14).
+- [ ] Performance: avoid per-frame object allocation in `Canvas`/`Sprite` draw and collision paths. Profile 60 fps on low-end devices. Check native libs (`lib/webrtc` `.so`) for Android 15 16 KB page size if they ship in user apps.
+
+### 16. Modern device and platform support
+- [x] Target SDK is 36 (good) and AAB build exists. Predictive back is handled in `Form`, `ListPickerActivity`, full-screen video, and the scanner (API 33+ callbacks).
+- [x] Edge-to-edge insets are handled only on Android 15+ (SDK 35, `VANILLA_ICE_CREAM`). Older versions keep old status/nav bar coloring. No per-screen bar color control.
+- [x] `Permission` enum stops at Android 13 (`READ_MEDIA_*`). Missing `POST_NOTIFICATIONS`, `READ_MEDIA_VISUAL_USER_SELECTED` (Android 14 partial photo access), `BODY_SENSORS`, `SCHEDULE_EXACT_ALARM`, `USE_EXACT_ALARM`, `FOREGROUND_SERVICE*`, `NEARBY_WIFI_DEVICES`. `Texting` requests `POST_NOTIFICATIONS` as a raw string.
+- [x] Camera uses `MediaStore.ACTION_IMAGE_CAPTURE` with `MediaStore.Images.Media.DATA` and `INTERNAL_CONTENT_URI`, plus deprecated `ACTION_MEDIA_SCANNER_SCAN_FILE` (`Camera.java` lines 188-254). No CameraX, no in-app preview. `ImagePicker` uses `ACTION_PICK` on `INTERNAL_CONTENT_URI` (old gallery intent; scoped storage risk). No Android 13+ Photo Picker.
+- [x] No background execution. `TimerInternal` is an in-process `Handler`. Built apps have no WorkManager, AlarmManager, JobScheduler, foreground service, or boot receiver (`CreateManifest.java` writes no `<service>`). Timers stop when the app is killed. Clock `TimerAlwaysFires` only works while the process lives.
+- [x] No foreground service types or notification flow for long tasks (music, tracking, uploads).
+- [x] `android:requestLegacyExternalStorage="true"` is still written in the manifest. It is ignored on Android 11+.
+- [x] Runtime still uses Apache HTTP legacy (`<uses-library org.apache.http.legacy>`). `GameClient`, `Camera`, and old auth helpers depend on it.
+- [x] Auth: only old Google `AccountManager` (ClientLogin) helpers (`AccountChooser`, `ClientLoginHelper`, `OAuth2Helper`, `FusiontablesControl`). Google deprecated this. No OAuth2 browser flow, Google Sign-In, Sign in with Apple, passkeys/Credential Manager, or biometric app lock.
+- [x] Networking: `Web` uses `HttpURLConnection`. There is no WebSocket client, no HTTP/2 client (OkHttp), no server-sent events. `WebViewer` has `CookieManager`, but no `WebViewAssetLoader`, file chooser, or modern WebView permission flow.
+- [x] `FirebaseDB` uses legacy `firebase-client-android-2.5.0.jar` (2016 SDK, `com.firebase.client.*`). Modern Firebase SDKs (Realtime Database/Firestore, Auth, Analytics, FCM) are absent.
+- [x] No ML on Android core. iOS has `PersonalImageClassifier`, `PersonalAudioClassifier`, `PosenetExtension`, `FaceExtension`. Android has no TFLite or ML Kit dependency. `lib/` has only old TensorFlow.js bundles and a mobilenet model.
+- [x] No adaptive layouts: no `WindowSizeClass`, foldable/posture handling, display cutout mode, or tablet/TV/Wear layouts. `Sizing` is fixed/responsive only at the Form level.
+- [x] No app shortcuts, widgets, quick settings tiles, share-target registration, or App Links/universal links by default.
+- [x] Bluetooth: classic `BluetoothClient`/`BluetoothServer` exist with Android 12 permission handling. No Android BLE component (iOS has `BluetoothLE`).
+- [ ] Suggest: Photo Picker, CameraX, and modern MediaStore APIs. WorkManager + exact alarm + foreground service components. FCM push. Credential Manager/passkeys, Google Sign-In, and Sign in with Apple. OkHttp/WebSocket. Modern Firebase SDK. TFLite/ML Kit components on Android. `WindowSizeClass`/adaptive layout and cutout support. App Links, shortcuts, widgets. Android BLE. Play In-App Updates and Review.
+
+### 17. Order for this phase
+1. P1: Monetization foundation. Play Services dependency pipeline, official AdMob component with consent and test mode, Play Billing component, `AD_ID` and privacy manifest entries.
+2. P1: Ads safety: UMP consent, child-directed flag, test IDs in Companion, data safety and ads policy notes in docs.
+3. P1: Games: multi-touch Canvas, FrameClock/Choreographer loop, sprite sheet animation, keyboard/gamepad, joystick component.
+4. P2: Live services: FCM push, modern Firebase SDK, Play Games services (achievements, leaderboards, multiplayer), analytics.
+5. P2: Modern device: Photo Picker, CameraX, WorkManager/background tasks, foreground services, permission enum update.
+6. P2: Platform: auth (Credential Manager/passkeys, Google Sign-In, Apple sign-in), adaptive layouts, App Links, widgets/shortcuts, Android BLE.
+7. P3: ML on Android (ML Kit/TFLite), tilemap/physics, WebSocket/OkHttp, in-app review/update.
+8. P3 iOS: StoreKit in-app purchases, App Tracking Transparency consent for ads, Sign in with Apple, push.
+
+## Phase 6 - App Inventor editor UI/UX and database/backend connections (done)
+
+Goal: plan an update for the App Inventor editor itself, and check how built apps connect to databases, Firebase, Supabase, and other backend services.
+All items come from reading the editor client code, Blockly setup, CSS, runtime components, and bundled libraries.
+
+### 18. App Inventor editor UI/UX: current state
+- [x] Tech base: GWT 2.8.1-patched (`lib/gwt`) plus compiled Blockly (`lib/blockly`), built with Ant. No modern frontend framework or component build. Hard to change and slow to evolve.
+- [x] Default UI is "neo" (`Ode.getUserNewLayout()` returns true). "Classic" is still available. `UISettingsWizard` switches classic/modern and light/dark.
+- [x] Dark mode exists for neo (`darkNeo.css`, `DarkModeImagesNeo.java`) and for Blockly (`themes/darkTheme.js`). Good base.
+- [x] Palette search exists (`AbstractPalettePanel.java`: `TextBox searchText`, `Filter`). Good, but it only filters component names; no fuzzy match or recent/favorite list.
+- [x] Autosave exists (`BlocksEditor`, `DesignerEditor`, `ProjectEditor`, `YaBlocksEditor`). Shortcut help dialog exists (`ShowShortcutsAction.java`).
+- [x] No responsive layout. `@media` rules are missing in `neo.css`, `darkNeo.css`, and the classic CSS (only `bootstrap.min.css` has them). `index.jsp` has a viewport meta tag, but the editor is fixed for desktop. Editing on tablets and phones is not practical.
+- [x] No PWA or offline mode. No service worker and no web app manifest in `appengine/war`. The editor needs network for every load. It cannot be installed or used offline.
+- [x] Designer has no undo/redo (only Reset). The blocks editor has Blockly undo/redo, so the design side is weaker.
+- [x] No real-time collaboration, comments, or version history/restore in the project editor (no collaborator or comment code under `client/editor/youngandroid`).
+- [x] Designer preview: phone preview is only "Android Material" (2014 look), "Android Holo", or "iOS". No dark preview and no Android 15/Material 3 or modern iOS preview.
+- [x] Blockly themes are Classic and Zelos plus dark. No high-contrast/large-text theme option, no color-blind-safe block palette option.
+- [x] Dialogs/panels are hand-built GWT widgets (`Dialog.java`, `*.ui.xml`), so styling is spread across Java and CSS. Hard to keep consistent.
+
+### 19. Editor UI/UX update plan
+P1 - quick wins on the current stack:
+- [ ] Better palette search: fuzzy match, synonyms, recent and favorite components, keyboard navigation, and show the matching category.
+- [ ] Designer undo/redo: snapshot project state on component/property change; keep Reset as a separate command.
+- [ ] Responsive neo layout: add CSS breakpoints; collapse palette/properties into drawers; touch targets of 44 px; read-only phone/tablet preview mode.
+- [ ] PWA: add a web app manifest and service worker caching static JS/CSS/images/fonts; offline banner; never queue project saves silently.
+- [ ] Accessibility pass (WCAG 2.2 AA): focus rings, ARIA labels on icon-only buttons, dialog focus trap, contrast in dark mode, larger-text setting, reduced-motion support.
+- [ ] Preview upgrade: light/dark toggle for the app preview and new Material 3 / Android 15 and current iOS mockups that match the runtime.
+- [ ] Blockly polish: persist zoom/theme per user, add high-contrast and color-blind-safe themes, show build/error badges on blocks.
+- [ ] Onboarding: optional guided tour, templates gallery, contextual help and docs links in the property panel.
+
+P2 - structural changes:
+- [ ] Replace the classic/neo switch with one theme system (light/dark/system) and retire classic to cut code.
+- [ ] Move the GWT client to a modern frontend (TypeScript + React/Svelte), or migrate screen by screen. Keep the server API, add a JSON RPC layer; drop GWT permutations for faster builds.
+- [ ] Single design system: shared design tokens (color, spacing, type, radius), Material Symbols icons, reusable components for dialogs, tables, property editors.
+- [ ] Real-time collaboration: presence, shared cursors, comments on blocks and components, version history with restore (needs backend support).
+- [ ] Optional AI helper panel: explain errors, suggest blocks, draft small procedures; opt-in with teacher controls.
+- [ ] Performance: code-split Blockly and designer bundles, lazy-load translations/tutorials, add long cache headers, faster project list.
+- [ ] Add visual regression and accessibility tests (Playwright + axe) in CI for main editor flows.
+
+P3 - ecosystem:
+- [ ] Extension/component marketplace inside the editor: browse, one-click install, permission preview, update/version checks.
+- [ ] Command palette (Ctrl/Cmd+K) for common actions and keyboard-first editing.
+- [ ] Offline-first local projects with explicit sync (large work; decide after PWA cache).
+
+### 20. Database and backend connections: current state
+- [x] TinyDB: local key-value store on `SharedPreferences` (JSON text). Good for settings and high scores. No queries, no relations, no encryption. Values with secrets are stored in plaintext on the device.
+- [x] No local SQL database component. `SQLiteDatabase` is used only internally (`HashDatabase`, CloudDB offline cache). No Room, no SQL query blocks.
+- [x] DataFile: reads CSV/JSON assets into rows/columns for charts and lists. Read-only, not a database.
+- [x] TinyWebDB: old demo key-value web service. Default `http://tinywebdb.appinventor.mit.edu/`, Apache HTTP legacy, no authentication, cleartext HTTP.
+- [x] CloudDB: Redis key-value with realtime listener and offline sync. Uses Jedis. Properties: `RedisServer` (DEFAULT = MIT server configured by `clouddb.server` in `appengine-web.xml`), `RedisPort` (default 6381), `ProjectID`, `Token` (auto-filled for DEFAULT), `UseSSL`. Self-hosted Redis is possible. Takes a whole project ID and token; no per-user auth, no SQL, no queries or relations. Adds hard-coded legacy root certificates (COMODO/AddTrust, DST X3) plus system certs.
+- [x] FirebaseDB: legacy `firebase-client-android-2.5.0.jar` (2016, `com.firebase.client.*`). Properties `FirebaseURL` (DEFAULT uses a server-provided URL), `ProjectBucket`, `FirebaseToken`. Android only: no `FirebaseDB.swift` on iOS. No modern Firebase SDK: no Firestore, Firebase Auth, Storage, Cloud Functions, or Remote Config.
+- [x] Spreadsheet: Google Sheets API with a service-account JSON asset. Works, but setup needs a Google Cloud project and service account; pulls in 14 libraries (Google API client, Jackson, Guava, Jetty, gRPC context, etc.). Permissions include `ACCOUNT_MANAGER` and `GET_ACCOUNTS` though the service account flow does not need them. No in-app OAuth flow.
+- [x] Web: general HTTP client over `HttpURLConnection`. Methods: `Get`, `PostText`, `PostFile`, `PutText`, `PutFile`, `PatchText`, `PatchFile`, `Delete` (encoding variants too). `RequestHeaders` is a list of `[name, value]` pairs with no restrictions, so `apikey` and `Authorization: Bearer ...` can be set. Also cookies, timeout, `JsonTextDecode*`, `JsonObjectEncode`, `XMLTextDecode*`, `UriEncode`/`UriDecode`.
+- [x] So Supabase (PostgREST) or any REST API can work today through `Web` + `RequestHeaders`, but only manually. Limits: one global `RequestHeaders` list shared by all requests; no per-request headers; no auth/session helper (sign-up, token refresh, logout); no query builder; no multipart upload; no retry/backoff; no WebSocket/realtime; no Supabase Storage; no RLS guidance.
+- [x] Missing in core on both platforms (search found no code): Supabase, Firestore, Realtime Database (modern SDK), Firebase Auth, Postgres, MySQL, MongoDB, Airtable, Notion, GraphQL, WebSocket, MQTT, Redis client outside CloudDB.
+- [x] iOS parity: CloudDB, TinyWebDB, Spreadsheet, Web exist; `Web.swift` has `RequestHeaders`. `FirebaseDB` does not exist on iOS. No Supabase etc. on either platform.
+- [x] ChatBot (Experimental): MIT proxy, default provider ChatGPT, API key/model fields, conversation reset; `CreateImage` only supports Gemini; uses protobuf 3.0.0.
+- [x] Key safety: keys and tokens put in Designer properties or blocks are stored in the project file and inside the APK/AAB, where anyone can extract them. No secure storage component (Android Keystore / iOS Keychain) exists.
+
+### 21. Database and backend plan
+P1 - foundation:
+- [ ] Secure storage component: Android Keystore/EncryptedSharedPreferences and iOS Keychain for tokens; document never to ship service-role/admin keys; use Row Level Security and Firebase rules.
+- [ ] Upgrade `Web`: per-request headers (new call variant), response status and headers events, retries/timeout defaults, multipart file upload, binary/base64 body, `Content-Type` handling; optional OkHttp/HTTP2 and WebSocket.
+- [ ] Supabase component: URL + anon key, auth (sign up/in/out, session refresh, magic link), select/insert/update/delete/upsert with filter/order/limit, JSON decode to App Inventor lists/dicts, Storage upload/download, Realtime via WebSocket later.
+- [ ] Modern Firebase components: Firestore read/write/query/listen, Firebase Auth (email, Google, anonymous), Storage; replace legacy `FirebaseDB` with a migration path; add iOS sources.
+- [ ] Local SQL component: SQLite create table/index, insert, select, update, delete, transactions, parameterized queries only (no string concatenation, to avoid SQL injection).
+- [ ] Real-time sync layer: shared interface (store/get/remove/listen, offline queue) with CloudDB, Firebase, and Supabase implementations; use WorkManager for retry.
+
+P2 - wider integrations:
+- [ ] GraphQL client block (query/mutation, variables, headers).
+- [ ] WebSocket client block and MQTT client block (IoT).
+- [ ] "Connect to REST API" wizard: base URL, default headers, sample request, JSON path picker, test button, generated block call. Covers Airtable, Notion, Baserow, custom servers.
+- [ ] Google: in-app Google Sign-In/OAuth for Sheets and Drive; keep service account option; drop unneeded permissions from Spreadsheet.
+- [ ] Redis self-host guide and connection test in CloudDB; modern TLS roots.
+
+P3 - polish:
+- [ ] Offline/local-first cache with conflict handling for REST components.
+- [ ] Database export/import (JSON/CSV), backups, schema view.
+- [ ] Worked examples and security notes in docs for Supabase, Firebase, Sheets, REST auth, and rules.
+
+### 22. Order for Phase 6
+1. Editor quick wins: better palette search, designer undo/redo, responsive layout with drawers, PWA cache, accessibility pass, light/dark app preview.
+2. Editor structural: one light/dark/system theme, Blockly upgrade, start frontend migration, add UI tests.
+3. Backend P1: `Web` upgrade, `SecureStorage`, Supabase component, modern Firebase, local SQLite component.
+4. Backend P2: GraphQL, WebSocket, MQTT, REST setup wizard, Google OAuth, sync layer.
+5. Editor P2/P3: collaboration/comments/version history, AI helper, extension marketplace, command palette.
+
+## Phase 7 - Trendy and profitable app/game template plan (done)
+
+Goal: plan a set of modern, useful, and income-friendly templates (apps and games) that fit App Inventor, and upgrade the template system that shows them.
+All items come from reading `appengine/war/templates/`, `TemplateUploadWizard.java`, `ProjectServiceImpl.java`, and `NoProjectDialogBox.java`.
+
+### 23. Template system: current state
+- [x] 12 built-in templates live in `appengine/war/templates/<Name>/`: HelloCodi, HelloPurr, HelloPurrStarter, MoodRing, MyToDoList, SoundLibrary, DontGetFaked, DIYBookClub, MapTheMovement, SnapchatRemix, SimpleChatbot, TranslateApp. Most are school/beginner tutorials. No monetized business or arcade-game templates.
+- [x] Each template has `<Name>.json`, `<Name>.zip` (a normal project export with `youngandroidproject/project.properties`, `src/.../*.bky/.scm/.yail`, `assets/`), `screenshot.png`, and `thumbnail.png`. Optional `<Name>.asc` is base64 of the AIA for direct URL open. `TemplateUploadWizard` expects `.zip` and `.asc`.
+- [x] JSON fields are fixed: `name`, `subtitle`, `description`, `screenshot`, `thumbnail`. `TemplateInfo(JSONObject)` strips quotes by hand (`substring(1, len-1)`) and reads every key with no null check, so one missing key breaks parsing.
+- [x] No metadata for category, tags, difficulty, components used, backend, monetization, required new components, version, or language. No filtering or search in the template dialog.
+- [x] Entry points: the Projects toolbar "Import template" button (`ImportTemplateAction` -> `TemplateUploadWizard`), plus `NoProjectDialogBox` with three fixed buttons: HelloCodi, SimpleChatbot, and a remote YR translate tutorial loaded from `appinventor.mit.edu/yrtoolkit/yr/aiaFiles/hello_bonjour/translate_tutorial.asc` (breaks if the host is unreachable).
+- [x] External template repositories by URL are supported (`templates.json` + per-template folders, CORS needed).
+- [x] No automated validation for templates; broken zips, personal paths (`ai_test`), missing assets, dead links, or embedded keys would not be caught.
+- [x] No template-level build test and no check that a template uses the current theme/components.
+
+### 24. Template system upgrades (do first)
+- [ ] Extend JSON (backward compatible, null-safe parser in `TemplateInfo`): add `id`, `category`, `tags[]`, `level` (Beginner/Intermediate/Advanced), `minutes`, `components[]`, `backend` (none/TinyDB/CloudDB/Supabase/Firebase/Sheets/REST), `monetization` (none/ads/rewarded/IAP/subscription), `requires[]` (e.g. Ads, Billing, Push, background timer), `appTheme` (light/dark), `screenshot`, `thumbnail`, `screenshotDark`, `version`, `updated`, `languages[]`, `license`.
+- [ ] New template gallery UI in `TemplateUploadWizard` / New Project dialog: category tabs or filters, search, larger preview with 2-3 screens, badges ("Needs Ads component", "Uses CloudDB", "Beginner - 30 min"), "what you will build" and "components used" sections, light/dark screenshot switch, and a "Use template" button that makes a copy.
+- [ ] Add a "Templates" tab to New Project flow and a "Browse templates" shortcut on the welcome screen. Bundle the YR tutorial locally instead of a live remote URL.
+- [ ] Variants per template: `Starter` (UI and empty events to fill in) and `Complete` (working app). Both use the same metadata family.
+- [ ] Authoring tool: a CLI script (or Designer "Export as template" action) that takes an .aia + metadata + screenshots and writes the template folder. Add `README.md` in `appengine/war/templates/` for authors.
+- [ ] Validation test in CI: for every template folder check JSON parses, required files exist, zip structure is valid, `project.properties` is clean, assets listed exist, no keys/emails/personal package paths/private URLs, screenshot and thumbnail sizes, no placeholder ad unit IDs, and run at least one build per template on the buildserver.
+- [ ] Template QA checklist: tested in Companion and packaged build on Android 10+ and Android 15 (edge-to-edge, dark mode), large text and screen reader labels, no hard-coded secrets, assets are CC0/OFL or original, no real brand logos, no trademarked clones (avoid names like "Wordle" or "Flappy"), Play families/ads policy notes for kid-facing templates, simple "edit me" comments inside blocks.
+- [ ] Keep a `how-to-publish.md` in every commercial template: store listing text, privacy policy points, permissions used, ad/IAP placement, test plan.
+
+### 25. Template catalog plan (trendy and income-friendly)
+Monetization patterns: rewarded ads (extra life/hint), banner/interstitial ads, "remove ads" and premium packs via in-app purchases, subscriptions, or selling the template/source to small businesses. Ads and billing need Phase 5 components first; templates below note dependencies.
+
+Pack A - AI and creator apps (trendy, needs ChatBot key handling):
+- [ ] **AI Study Buddy** - AI chat, saved history, quiz/flashcards from notes. ChatBot + TinyDB + ListView. Income: rewarded ad for extra questions, premium study packs. Requires: secure key storage, text formatting.
+- [ ] **AI Caption and Hashtag Maker** - pick photo, write caption and hashtags, copy/share. ChatBot (image), Sharing. Income: rewarded ads, remove-ads IAP.
+- [ ] **AI Story Maker for Kids** - prompt -> short illustrated story (text + stock images). ChatBot. Income: one-time IAP unlock; no ads for kids (families policy).
+- [ ] **AI Interview/Resume Helper** - form questions -> drafted answers, copy/share. ChatBot. Income: premium templates IAP.
+
+Pack B - Productivity and learning (steady demand):
+- [ ] **Habit Tracker with Streaks** - daily check-ins, streaks, charts, reminders. TinyDB + charts. Income: premium themes/analytics IAP, optional ads. Requires: notifications, background timer.
+- [ ] **Budget and Expense Tracker** - categories, monthly budget, pie/bar charts, CSV export. TinyDB dicts + charts + File. Income: remove-ads IAP, premium reports. Requires: modern UI, local SQLite later.
+- [ ] **Focus Timer (Pomodoro)** - timer, breaks, stats, dark theme. TinyDB. Income: ads or IAP. Requires: foreground timer/notifications.
+- [ ] **Flashcards with Spaced Repetition** - decks, TTS pronunciation, speech practice, translator. TextToSpeech + SpeechRecognizer + Translator + TinyDB. Income: premium decks IAP. Works mostly today.
+- [ ] **Meal Planner and Shared Shopping List** - recipes, weekly plan, shared list. TinyDB + CloudDB. Income: ads/premium packs.
+- [ ] **To-Do and Reminders (upgrade of MyToDoList)** - due dates, priorities, filter, dark/light, multi-list. TinyDB + ListView. Income: premium themes; requires notifications.
+- [ ] **Class Quiz / Teacher Sheet Sync** - load questions from Google Sheet or CSV, timer, scores. DataFile/Spreadsheet. Income: school packs.
+
+Pack C - Small business starter apps (high willingness to pay; good as sold templates):
+- [ ] **Local Shop Catalog and Order** - product list with images and prices, cart, order via WhatsApp/email (or Sheets). TinyDB + ListView + Sharing/Web. Income: business pays for branding, online catalog add-on.
+- [ ] **Appointment Booking (salon/clinic)** - services, choose date/time, request booking. DatePicker/TimePicker + CloudDB or Sheets. Income: paid template, SMS/notification reminders via later phase.
+- [ ] **Event RSVP and QR Check-In** - invite form, guest list, QR scan entry, CSV export. BarcodeScanner + CloudDB/Sheets + File. Income: paid template per event.
+- [ ] **Loyalty Stamp Card** - QR code or 4-digit code stamp per visit. TinyDB/CloudDB. Income: subscription for shop.
+- [ ] **Community/Church Announcement Hub** - announcements, events, map, contact buttons. Sheets/CloudDB + Map. Income: low-cost paid template; easy monthly updates.
+- [ ] **Receipt/Invoice Maker** - item list, totals, share text/HTML, print via WebViewer. TinyDB + Sharing. Income: paid pro version. Requires: PDF component (Phase 5 idea) for a clean PDF.
+
+Pack D - Arcade and casual games (ads-friendly; works with current Canvas now, better with Phase 5):
+- [ ] **Tap Reflex Arcade** - targets appear, tap fast, 30s rounds, high scores. Canvas + Sprite + Clock + Sound + vibration. Income: rewarded ad for extra round, remove-ads IAP. Works today with single touch. Upgrade to FrameClock.
+- [ ] **Endless Jumper (side-scroller)** - one-tap jump over gaps, distance score, revive. Canvas + ImageSprite + collision + TinyDB. Income: rewarded revive ads, IAP. Requires: FrameClock, sprite animation.
+- [ ] **2048-style Merge Puzzle** - 4x4 grid, swipe merge, undo. TableArrangement/Canvas + gestures + TinyDB. Income: rewarded undo, IAP. Requires: smooth animations.
+- [ ] **Daily Word Puzzle (original name)** - 5-letter daily word, emoji share text, streaks. TinyDB + Sharing. Income: rewarded hint ads, remove-ads IAP. Requires: bundled word list asset; avoid the Wordle trademark.
+- [ ] **Trivia Quiz Rush** - AI-generated or bundled questions, lifelines, leaderboard. ChatBot + TinyDB/CloudDB + charts. Income: rewarded lifelines, ads, IAP.
+- [ ] **Brain Trainer (memory, math, reaction mini-games)** - 3 mini-games, progress charts. Canvas + TinyDB + charts. Income: ads, premium modes.
+- [ ] **Tic-Tac-Toe / Connect Four with Friends** - room code, turn sync, rematch. CloudDB. Income: rewarded rematch ads, IAP. Works today with CloudDB; better with Supabase later.
+- [ ] **Brick Breaker / Pong Retro** - paddle by touch, bricks/paddle with Ball/Canvas. Income: ads, IAP levels.
+- [ ] **Idle Clicker / Virtual Pet** - tap to earn, upgrades, save. TinyDB + Clock. Income: rewarded boost ads, IAP. Requires: offline/background progress timer and notifications.
+- [ ] **Party Quiz Show** - host screen + phones as buzzers via CloudDB. Income: event/party paid pack.
+
+Pack E - Health and lifestyle (simple, ad/IAP-friendly):
+- [ ] **Water and Fitness Log** - reminders, daily goals, charts. TinyDB + charts. Income: ads, premium themes. Requires: notifications.
+- [ ] **Breathing / Sleep Relax Timer** - guided timer with sounds, dark UI. Player/Sound + Clock. Income: ads or IAP packs.
+
+### 26. Template rollout order
+1. P1 (works today, no new components): Tap Reflex Arcade, 2048-style Merge (basic), Memory Match, Brick Breaker, Daily Word Puzzle, Flashcards, Budget Tracker, Habit Tracker (in-app reminders), To-Do Reminders, Local Shop Catalog, Community Hub, Meal Planner + shared list, Tic-Tac-Toe with Friends, Group Trip Splitter.
+2. P1 template system: metadata schema + gallery filters + authoring script + CI validation + bundle YR link locally.
+3. P2 (after Phase 5 ads/billing/push/UI): add ad/IAP placements to all game and app templates; AI templates with secure keys and consent; booking/RSVP/reminders with notifications; Pomodoro/Idle with background timers; Endless Jumper with FrameClock.
+4. P3 (after Phase 6 backend and ML work): Supabase-backed templates (shared lists, rooms, auth), modern Firebase templates, local SQLite apps, GraphQL/WebSocket examples, ML camera templates (object/face/plant ID).
+
+## Phase 8 - Extra sweep: security, dependencies, build, CI, accessibility (done)
+
+Goal: read the parts not covered in earlier phases: server-side URL fetch, account security, build/release setup, CI, dependency versions, manifest defaults, and WebViewer settings.
+All items come from reading source and listing bundled jars. No build or test was run.
+
+### 27. Security and server (new findings)
+- [x] **Server-side URL fetch can be abused (SSRF and local file read).** `UrlImportWizard` sends the URL typed by the user to `ProjectService.importMedia`. `CommonProjectService.importMedia` (lines 409-435) does `new URL(urlString).openStream()` with no scheme or host allowlist, no timeout, and no size cap, then returns the bytes (base64) to the caller. A logged-in user can make the server open internal URLs or `file://` paths. Fix: allow only http/https, block loopback/private/link-local addresses and re-check after redirects, set connect/read timeouts, and cap the size.
+- [x] `YoungAndroidProjectService.getURLContents` (line 1009) also opens arbitrary URLs for gallery/import content (`content.getUrlcontent()` line 815) with the same missing checks. Apply the same guard.
+- [x] **No explicit CSRF protection found in server RPC code** (0 matches for XSRF/CSRF tokens in `appengine/src`), while auth cookies miss `SameSite` (Phase 1 item). GWT RPC needs its own content type, which lowers the risk, but add `SameSite=Lax/Strict`, origin checks, and a token for state-changing servlets.
+- [x] **Account security gaps:** no password reset, email verification, login attempt throttling/lockout, CAPTCHA, or 2FA flow found in server code. Account deletion exists (`UserInfoServiceImpl.deleteAccount`, flag `auth.deleteaccountallowed`, default true). Add reset, email verify, login throttling, and optional 2FA.
+- [x] **AIA signature check is off by default.** `FileImporterImpl` only calls `ZipSigner.verifyZip` when `aia.verify_key` is set; the default is empty. Good optional hardening for hosted sites.
+- [x] **WebViewer hardening:** `WebViewer.java` sets `setAllowFileAccess(true)` while JavaScript is on and a JS bridge (`AppInventor`) is attached. Set `allowFileAccess(false)` unless needed, keep the bridge minimal (it is used for `WebViewString`), and set a strict mixed-content policy.
+- [x] **Generated-app manifest defaults are unsafe.** `CreateManifest.java` writes no `android:allowBackup`, so it defaults to true (TinyDB data can go to cloud backup), and writes no `dataExtractionRules`/`fullBackupContent` for Android 12+. `network_security_config` sets cleartextTrafficPermitted="true" for all hosts, so apps allow plain HTTP everywhere. Consider `allowBackup=false` (or explicit rules) and cleartext off by default with per-domain opt-in.
+- [x] **End-of-life jars in use:** `log4j-1.2.16.jar` is copied into the server WAR for keyczar (`appengine/build.xml:291`). Log4j 1.x is EOL since 2015 and has known CVEs. `keyczar-0.66-080111` (2008 crypto library) depends on it. Also old or duplicated: `commons-fileupload-1.2.2` (2011, CVE-2014-0050), `commons-io-2.0.1`, `commons-codec-1.7`, `gson-2.1`, `bcprov-jdk15on-149` and `bcprov-jdk15to18-166` both present, Guava 14/20/27 and protobuf 3.0.0/4.28.1 mixed, and `jetty-6.1.26` inside the Google Sheets libs. Replace keyczar with JDK `KeyStore`/standard crypto, move logging to Log4j 2.x or Logback, and remove duplicate old jars.
+- [x] Self-hosted server Jetty is 10.0.19 (December 2023) in `image/opt/appinventor/jetty-home`; update to the current 10.0.x or 12 line.
+- [x] Pattern scan for common hard-coded secrets (`AIza...`, `sk-...`, PEM private keys, literal passwords) in appinventor sources found no matches. Good baseline. This was a simple pattern scan, not a full audit.
+
+### 28. Build, release, and CI
+- [x] Only one workflow, `.github/workflows/ant.yml`. It runs on push only (no PR trigger, no manual dispatch), has no dependency cache, sets JDK 17, runs `MakeAuthKey`, `ant noplay`, `ant tests`, `ant PlayApp`, and uploads reports and the Companion APK. Missing: checkstyle/static analysis, dependency and secret scanning, iOS build, docs build, template validation, and a release/signing dry run.
+- [x] Code shrinking and obfuscation are opt-in. `RunR8` is used only for AAB builds and only when the buildserver starts with `--enable-r8` (`AndroidBuildFactory.enableR8`, default false). APK builds use D8 with no shrinking. Consider enabling R8 by default for AAB and adding an APK/AAB size check in CI.
+- [x] Project size quota exists (`MAX_PROJECT_SIZE` in `YoungAndroidProjectService`) and `FileImporterImpl` caps each asset at `min(maxAssetSizeBytes, storage job size)`. The decompressed-zip cap is still missing (Phase 1 item).
+- [x] No top-level NOTICE file; 31 license files exist under `lib/` for a mix of jars. Add an automated third-party license/NOTICE report.
+
+### 29. Other product and UX gaps found
+- [x] The URL media import dialog (`UrlImportWizard.java`) is a bare text field labeled "Url:" plus an Import button. No progress display, URL validation, preview, or size info. Improve it together with the server guards from section 27.
+- [x] Accessibility of generated apps is thin: only 4 runtime source files directly implement `AccessibleComponent` (screen-reader label support). Most components have no description/label API. Add broad content-description support and tests.
+- [x] Account deletion is behind one flag and a simple action; check that it explains what is removed and what is kept.
+- [x] The missing `allowBackup` default also has a privacy side: app data may be restored to another device without the user knowing. Document it once changed.
+
+### 30. Suggested order for Phase 8
+1. P1: fix `importMedia` SSRF/file read and the gallery fetch; add size and timeout limits.
+2. P1: secure defaults: `allowBackup=false` (or rules), cleartext off by default, WebViewer `allowFileAccess(false)`, SameSite cookies and CSRF check.
+3. P1: remove log4j 1.2.16 and keyczar usage, upgrade commons-fileupload/io/codec, gson, BouncyCastle, and Jetty; add dependency scanning to CI.
+4. P1: CI upgrades: PR trigger, cache, checkstyle, secret scan, template validation, docs build.
+5. P2: password reset, email verification, login throttling, optional 2FA; AIA verify-key docs; URL import UX.
+6. P2: enable R8 by default for AAB with size tracking; add NOTICE/license report; add accessibility labels to more components.
+
+## Phase 9 - MCP, license check, rename, first implementation batch (started)
+
+### 31. MCP plan (worth adding)
+- [x] Decision: yes. An MCP server gives AI tools grounded, read-only facts from the source instead of guesses.
+- [x] Implemented v0.1 in `mcp/appinventor_mcp.py`: Python standard library only, MCP over stdio, protocol version 2024-11-05. Tools: `list_components`, `get_component_docs` (includes inherited members), `search_blocks`, `list_templates`, `validate_template`, `inspect_aia`. CLI option `--check-templates` for CI.
+- [x] Tests in `mcp/test_appinventor_mcp.py` (6 tests) pass. Real-source runs: all 12 built-in templates pass checks; component, docs, and block lookups work.
+- [ ] P2 MCP tools: docs search over `docs/markdown`, `list_extensions`, project directory check, template-based project creation, and build submission through the buildserver API.
+- [ ] Safety for write tools: opt-in flag, path sandbox inside one project folder, no secrets in output, audit log.
+
+### 32. License and trademark check
+- [x] Root `LICENSE` is Apache License 2.0. It allows modification, redistribution, and commercial use. We must keep the license and copyright notices, add a NOTICE, mark changed files, and keep third-party licenses. See `docs/LICENSE-REVIEW.md`.
+- [x] Added `NOTICE` (upstream had none at the root) with attribution, change notice, and trademark disclaimer.
+- [x] Modified Java files carry `Modified by App Inventor-NEXT contributors, 2026.`
+- [x] Third-party licenses in `lib/`: `lib/proguard/LICENSE.md` is GNU GPL v2 (build tool, separate program); `lib/kawa/LICENSE` is a permissive MIT-style license. Other jars need a license/notice report before shipping binaries.
+- [x] Trademark risk: Apache 2.0 section 6 gives no trademark rights. "MIT" and "MIT App Inventor" are MIT trademarks. The name "App Inventor-NEXT" still contains "App Inventor". Added a non-affiliation disclaimer. Recommendation: use a distinct name or get written permission before a public launch; never use MIT logos.
+- [x] Result: the plan does not violate Apache 2.0 if the rules are followed. The open risk is the name/trademark, not the license.
+
+### 33. Rename to App Inventor-NEXT (started)
+- [x] Done: root README title and fork notice, `NOTICE`, PLAN title, GitHub repository name `OmarTools/App-Inventor-NEXT`.
+- [x] Kept on purpose: Java packages `com.google.appinventor.*`, class names, and `.aia` format, for compatibility with extensions, projects, and upstream patches. See `docs/BRANDING.md`.
+- [ ] Later: product branding strings in the editor UI and generated docs from one central place.
+
+### 34. Implementation batch 1 (done in local source tree; saved as a patch)
+Patch: `patches/0001-security-and-correctness-fixes.patch` (applies cleanly with `git apply --check`).
+- [x] New `SafeHttpFetcher`: http/https only; blocks loopback, private, link-local, carrier-grade NAT, cloud metadata, multicast, reserved, and IPv6 local addresses; validates every redirect (max 5); 15 s connect/read timeouts; 20 MB size cap.
+- [x] `CommonProjectService.importMedia` uses `SafeHttpFetcher` and rejects `.`/`..` asset names. Fixes the server-side request forgery and local file read from section 27.
+- [x] `YoungAndroidProjectService.getURLContents` uses `SafeHttpFetcher`; removed debug `LOG.info` noise.
+- [x] `BuildOutputServlet`: nonce timeout fixed from `7200*1024` ms (~85 days) to 2 hours; HTML-escaped request URI in the store=1 page; Host header pattern check; removed `System.err` debug line.
+- [x] `Security`: decrypt methods now turn malformed base64 and short strings into `EncryptionException` instead of unchecked runtime errors.
+- [x] `AccountUtil`: `SecureRandom` for anonymous account IDs; replaced deprecated `new Long(...)` with `Long.toString(...)`.
+- [x] Checks run: `javac` compile of `SafeHttpFetcher` and `AccountUtil` (Java 21), blocked-URL test harness (9 cases, all blocked), MCP unit tests (6 pass), template check on real source (12/12 pass), `git apply --check` on the patch (pass).
+- [ ] Not run: full `ant` build, server Java tests, app runtime tests (no `ant`, no authkey, empty picrin submodule).
+
+### 35. Repository and next steps
+- [x] GitHub CLI is logged in as `OmarTools`. Repository `OmarTools/App-Inventor-NEXT` is private.
+- [x] Repo contains the plan, license review, branding notes, MCP server and tests, and patch files. The 759 MB upstream snapshot is not uploaded yet.
+- [x] Rename + MCP + patch are pushed in separate commits.
+- [ ] Next patches: CORS in `DownloadServlet`, open redirect, cookie `SameSite` flags, zip slip, token expiry, old log4j/keyczar removal.
+- [ ] CI workflow for MCP tests and template check.
+- [ ] Decide whether to import the full upstream source into the repository (about 759 MB; largest jar 79 MB).
+
+## Suggested fix order
+1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
+2. Section 2 correctness items (zip slip, ReceiveBuildServlet, BuildServer defaults, SAX hardening, RestServlet expiry, Security.java parsing).
+3. Section 7 iOS gaps and crashes (fatalError in chart data source, copy stub).
+4. Section 3 dead code and dependencies.
+5. Section 4 CI, test, and doc items.
+
+## Notes
+- `appinventor-sources-master` has no `.git` directory. Git commands fail.
+- Phases 1-8 come from reading source; no full build or test was run. Phase 9 ran only isolated `javac` checks for two changed classes, the MCP Python tests, template validation, and patch apply check. The full `ant` build is still not run.
+- Phase 4 focuses on the look of apps built with App Inventor. The App Inventor web editor itself already has a newer "neo" style and a dark mode (`darkNeo.css`, `DarkModeImagesNeo.java`).

@@ -1,0 +1,20 @@
+App Inventor-NEXT
+Copyright 2026 App Inventor-NEXT contributors
+
+This repository is a fork of MIT App Inventor (https://github.com/mit-cml/appinventor-sources),
+Copyright 2011-2025 MIT, All rights reserved, and Copyright 2009-2011 Google, Inc.
+The upstream project and this fork are licensed under the Apache License, Version 2.0
+(see LICENSE). Modifications made in this fork are released under the same license.
+
+Changes made in this fork are recorded in the git history and in the patches directory.
+Modified files carry a notice in their header.
+
+Trademarks:
+"MIT", "MIT App Inventor", and the App Inventor logo are trademarks of the Massachusetts
+Institute of Technology. The Apache License 2.0 does not grant permission to use these
+names or logos. This fork is not affiliated with, endorsed by, or sponsored by MIT or the
+MIT App Inventor team. "App Inventor-NEXT" is a working fork name and does not imply
+endorsement.
+
+Third-party components keep their own licenses. See the license files next to each bundled
+library (for example lib/kawa/LICENSE and lib/proguard/LICENSE.md).
