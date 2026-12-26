@@ -482,7 +482,7 @@ Patch: `patches/0001-security-and-correctness-fixes.patch` (applies cleanly with
 - [x] Repo contains the plan, license review, branding notes, MCP server and tests, and patch files. The 759 MB upstream snapshot is not uploaded yet.
 - [x] Rename + MCP + patch are pushed in separate commits.
 - [x] Next patch batch done: see section 36 (CORS, headers, cookies, zip import limits, REST token checks).
-- [ ] Still open: open redirect, old log4j/keyczar removal, `HttpOnly` cookie flag (needs an asset-token flow first).
+- [ ] Still open: old log4j/keyczar removal, `HttpOnly` cookie flag (needs an asset-token flow first).
 - [ ] CI workflow for MCP tests and template check.
 - [ ] Decide whether to import the full upstream source into the repository (about 759 MB; largest jar 79 MB).
 
@@ -496,6 +496,13 @@ Patch: `patches/0002-http-security-and-import-hardening.patch` (applies cleanly 
 - [x] `RestServlet`: rejects tokens more than 60 s in the future (was only checking the 120 s age limit); JSON responses are built with `JSONObject` (no string concatenation injection); query params split on the first `=` and decode with UTF-8, with safe handling of bad percent escapes.
 - [x] Checks run: `javac` compile of `CookieUtil` and `HttpHeaderUtil` (with small servlet stubs), `CookieUtil` header output check (HTTP, HTTPS, clear), `HttpHeaderUtil.sanitizeFileName` check (paths, traversal, empty), `git apply --check` (pass), grep for old cookie code (none left).
 - [ ] Not run: full `ant` build, server Java tests, live login/download flow in a browser.
+
+### 37. Implementation batch 3 (done in local source tree; saved as a patch)
+Patch: `patches/0003-open-redirect-fix.patch` (applies cleanly on top of batch 2 with `git apply --check`).
+- [x] `LoginServlet`: the `redirect` parameter is now limited to local paths by `sanitizeRedirect` (must start with one `/`, not `//`, no backslash, no control characters). External URLs and protocol-relative URLs are ignored. Applied in `doGet` and `doPost` (covers anonymous login, code login, and password login).
+- [x] `LoginServlet.getQueryMap`: splits on the first `=`, decodes with UTF-8, and handles bad percent escapes safely.
+- [x] `OdeAuthFilter`: the login redirect now URL-encodes the `redirect` parameter, so a crafted URI cannot add extra query parameters.
+- [x] Checks run: `git apply --check` on patch 3 (pass); 2 files changed, +32/-6. Not run: full `ant` build or live login test.
 
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).

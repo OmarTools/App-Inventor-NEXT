@@ -1,0 +1,93 @@
+--- a/appinventor/appengine/src/com/google/appinventor/server/LoginServlet.java
++++ b/appinventor/appengine/src/com/google/appinventor/server/LoginServlet.java
+@@ -52,6 +52,7 @@
+ 
+ import java.util.Arrays;
+ import java.util.Date;
++import java.nio.charset.StandardCharsets;
+ import java.util.HashMap;
+ import java.util.HashSet;
+ import java.util.Locale;
+@@ -150,7 +151,7 @@
+     String locale = params.get("locale");
+     String repo = params.get("repo");
+     String galleryId = params.get("galleryId");
+-    String redirect = params.get("redirect");
++    String redirect = sanitizeRedirect(params.get("redirect"));
+     String autoload = params.get("autoload");
+     String newGalleryId = params.get("ng");
+     String uiPreference = params.get("ui");
+@@ -416,7 +417,7 @@
+     String repo = params.get("repo");
+     String galleryId = params.get("galleryId");
+     String newGalleryId = params.get("ng");
+-    String redirect = params.get("redirect");
++    String redirect = sanitizeRedirect(params.get("redirect"));
+     String autoload = params.get("autoload");
+     String uiPreference = params.get("ui");
+ 
+@@ -633,6 +634,23 @@
+     super.destroy();
+   }
+ 
++  private static String sanitizeRedirect(String redirect) {
++    if (redirect == null || redirect.isEmpty()) {
++      return null;
++    }
++    if (!redirect.startsWith("/") || redirect.startsWith("//")
++        || redirect.indexOf('\\') >= 0) {
++      return null;
++    }
++    for (int i = 0; i < redirect.length(); i++) {
++      char c = redirect.charAt(i);
++      if (c < 0x20 || c == 0x7f) {
++        return null;
++      }
++    }
++    return redirect;
++  }
++
+   private static HashMap<String, String> getQueryMap(String query)  {
+     HashMap<String, String> map = new HashMap<String, String>();
+     if (query == null || query.equals("")) {
+@@ -640,11 +658,16 @@
+     }
+     String[] params = query.split("&");
+     for (String param : params)  {
+-      String [] nvpair = param.split("=");
++      String [] nvpair = param.split("=", 2);
+       if (nvpair.length <= 1) {
+         map.put(nvpair[0], "");
+-      } else
+-        map.put(nvpair[0], URLDecoder.decode(nvpair[1]));
++      } else {
++        try {
++          map.put(nvpair[0], URLDecoder.decode(nvpair[1], StandardCharsets.UTF_8));
++        } catch (IllegalArgumentException e) {
++          map.put(nvpair[0], "");
++        }
++      }
+     }
+     return map;
+   }
+--- a/appinventor/appengine/src/com/google/appinventor/server/OdeAuthFilter.java
++++ b/appinventor/appengine/src/com/google/appinventor/server/OdeAuthFilter.java
+@@ -23,6 +23,8 @@
+ import java.io.IOException;
+ import java.io.PrintWriter;
+ import java.io.Serializable;
++import java.net.URLEncoder;
++import java.nio.charset.StandardCharsets;
+ 
+ import java.util.logging.Level;
+ import java.util.logging.Logger;
+@@ -102,7 +104,8 @@
+       if (uri.startsWith("/ode")) {
+         httpResponse.setStatus(HttpServletResponse.SC_PRECONDITION_FAILED);
+       } else {
+-        httpResponse.sendRedirect("/login?redirect=" + uri);
++        httpResponse.sendRedirect(
++            "/login?redirect=" + URLEncoder.encode(uri, StandardCharsets.UTF_8));
+       }
+       return;
+     }
