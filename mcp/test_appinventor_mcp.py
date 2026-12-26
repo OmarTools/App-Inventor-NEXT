@@ -38,8 +38,23 @@ def write_aia(path: Path, extra_entries: dict[str, str] | None = None) -> None:
     with zipfile.ZipFile(path, "w") as archive:
         archive.writestr("youngandroidproject/project.properties",
                          "main=appinventor.ai_test.Screen1\nsizing=Responsive\n")
-        archive.writestr("src/appinventor/ai_test/Screen1.scm", "#|\n$JSON\n{}\n|#\n")
-        archive.writestr("src/appinventor/ai_test/Screen1.bky", "<xml/>")
+        archive.writestr(
+            "src/appinventor/ai_test/Screen1.scm",
+            "#|\n$JSON\n" + json.dumps({
+                "Source": "Form",
+                "Properties": {
+                    "$Name": "Screen1", "$Type": "Form",
+                    "$Components": [
+                        {"$Name": "Button1", "$Type": "Button"},
+                        {"$Name": "Sound1", "$Type": "Sound"},
+                    ],
+                },
+            }) + "\n|#\n",
+        )
+        archive.writestr(
+            "src/appinventor/ai_test/Screen1.bky",
+            '<xml><block type="Button1_Click"><block type="Sound1_Play"/></block></xml>',
+        )
         archive.writestr("assets/hello.txt", "hi")
         for name, data in (extra_entries or {}).items():
             archive.writestr(name, data)
@@ -84,6 +99,11 @@ class McpServerTests(unittest.TestCase):
         }), encoding="utf-8")
         (bad / "thumbnail.png").write_bytes(b"png")
         (bad / "Bad.zip").write_bytes(b"not a zip")
+        docs_dir = cls.root / mcp.DOCS_REL / "pages"
+        docs_dir.mkdir(parents=True)
+        (docs_dir / "buttons.md").write_text(
+            "# Buttons\n\nA Button lets the user tap.\nAnother line about Button text.\n",
+            encoding="utf-8")
         cls.aia = Path(cls.tempdir.name) / "project.aia"
         write_aia(cls.aia)
         cls.bad_aia = Path(cls.tempdir.name) / "bad.aia"
@@ -139,6 +159,8 @@ class McpServerTests(unittest.TestCase):
         result = mcp.inspect_aia(str(self.aia))
         self.assertTrue(result["ok"])
         self.assertEqual(result["screens"], ["src/appinventor/ai_test/Screen1.scm"])
+        self.assertEqual(result["components"], ["Button", "Form", "Sound"])
+        self.assertEqual(result["block_count"], 2)
         self.assertEqual(result["assets"], ["assets/hello.txt"])
         self.assertEqual(result["properties"]["sizing"], "Responsive")
         bad = mcp.inspect_aia(str(self.bad_aia))
@@ -146,6 +168,33 @@ class McpServerTests(unittest.TestCase):
         self.assertTrue(any("unsafe path" in issue for issue in bad["issues"]))
         with self.assertRaises(mcp.ToolError):
             mcp.inspect_aia(str(self.aia) + ".missing")
+
+    def test_search_docs(self) -> None:
+        result = mcp.search_docs(self.root, "button")
+        self.assertEqual(result["count"], 3)
+        first = result["matches"][0]
+        self.assertEqual(first["file"], "docs/markdown/pages/buttons.md")
+        self.assertEqual(first["line"], 1)
+        self.assertEqual(result["matches"][1]["line"], 3)
+        self.assertEqual(mcp.search_docs(self.root, "button", limit=1)["count"], 1)
+        with self.assertRaises(mcp.ToolError):
+            mcp.search_docs(self.root, "")
+
+    @unittest.skipUnless(os.environ.get("APP_INVENTOR_ROOT"), "needs APP_INVENTOR_ROOT")
+    def test_real_source(self) -> None:
+        real_root = Path(os.environ["APP_INVENTOR_ROOT"])
+        self.assertEqual(mcp.find_root(str(real_root)), real_root.resolve())
+        templates = mcp.list_templates(real_root)
+        self.assertTrue(all(t["ok"] for t in templates["templates"]))
+        docs = mcp.search_docs(real_root, "Button")
+        self.assertGreater(docs["count"], 0)
+        purr = real_root / "appengine/war/templates/HelloPurr/HelloPurr.zip"
+        if purr.is_file():
+            info = mcp.inspect_aia(str(purr))
+            self.assertTrue(info["ok"])
+            self.assertIn("Button", info["components"])
+            self.assertIn("Sound", info["components"])
+            self.assertGreater(info["block_count"], 0)
 
     def test_stdio_protocol(self) -> None:
         proc = subprocess.run(

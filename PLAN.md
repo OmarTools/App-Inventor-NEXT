@@ -504,6 +504,12 @@ Patch: `patches/0003-open-redirect-fix.patch` (applies cleanly on top of batch 2
 - [x] `OdeAuthFilter`: the login redirect now URL-encodes the `redirect` parameter, so a crafted URI cannot add extra query parameters.
 - [x] Checks run: `git apply --check` on patch 3 (pass); 2 files changed, +32/-6. Not run: full `ant` build or live login test.
 
+### 38. MCP server v0.2 (done and pushed)
+- [x] Added `search_docs` tool: case-insensitive search over `docs/markdown/**/*.md`, returns file, line, and a short snippet (max 3 hits per file, default limit 10).
+- [x] `inspect_aia` now parses each screen `.scm` `$JSON` block and returns a sorted `components` list (from `$Type` values) and a `block_count` from `.bky` files. Unparsable screens are reported as issues.
+- [x] Tests: 8 tests pass, including an optional real-source test (`APP_INVENTOR_ROOT`): all 12 templates pass, docs search works, and `HelloPurr.zip` returns components `[Button, Form, Sound]` with 4 blocks.
+- [ ] Next MCP ideas: project directory check, extension listing, MCP resources for component docs, optional write tools with limits.
+
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
 2. Section 2 correctness items (zip slip, ReceiveBuildServlet, BuildServer defaults, SAX hardening, RestServlet expiry, Security.java parsing).

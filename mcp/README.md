@@ -50,7 +50,8 @@ Example client setup (adjust paths):
 | `search_blocks` | `query`, optional `limit` | Find block ids and message strings. |
 | `list_templates` | none | List templates and show checks. |
 | `validate_template` | `name` | Check one template folder. |
-| `inspect_aia` | `path` | Check an exported `.aia` file. |
+| `search_docs` | `query`, optional `limit` | Search Markdown docs in `docs/markdown`. |
+| `inspect_aia` | `path` | Check an exported `.aia` file, list its components, and count blocks. |
 
 ## Template check (CI)
 

@@ -23,6 +23,7 @@ RUNTIME_REL = Path("components/src/com/google/appinventor/components/runtime")
 TEMPLATES_REL = Path("appengine/war/templates")
 MESSAGES_REL = Path("blocklyeditor/src/msg/ai_blockly/messages.json")
 BLOCKS_REL = Path("blocklyeditor/src/blocks")
+DOCS_REL = Path("docs/markdown")
 MAX_ZIP_BYTES = 200 * 1024 * 1024
 TEMPLATE_FIELDS = ("name", "subtitle", "description", "screenshot", "thumbnail")
 
@@ -384,6 +385,66 @@ def validate_template(root: Path | None, name: str) -> dict:
     return {"folder": name, "ok": not issues, "issues": issues}
 
 
+def _parse_scm(raw: str) -> dict | None:
+    marker = raw.find("$JSON")
+    text = raw[marker + 5:] if marker >= 0 else raw
+    start = text.find("{")
+    if start < 0:
+        return None
+    try:
+        data, _ = json.JSONDecoder().raw_decode(text[start:])
+    except json.JSONDecodeError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _collect_component_types(node: object, out: set[str]) -> None:
+    if isinstance(node, dict):
+        component_type = node.get("$Type")
+        if isinstance(component_type, str) and component_type:
+            out.add(component_type)
+        for value in node.values():
+            _collect_component_types(value, out)
+    elif isinstance(node, list):
+        for item in node:
+            _collect_component_types(item, out)
+
+
+def search_docs(root: Path | None, query: str, limit: int = 10) -> dict:
+    root = _require_root(root)
+    query_l = (query or "").strip().lower()
+    if not query_l:
+        raise ToolError("Query must not be empty.")
+    docs_dir = root / DOCS_REL
+    if not docs_dir.is_dir():
+        raise ToolError(f"Docs directory not found: {docs_dir}")
+    matches: list[dict] = []
+    for md_file in sorted(docs_dir.rglob("*.md")):
+        try:
+            text = md_file.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        file_hits = 0
+        for lineno, line in enumerate(text.splitlines(), 1):
+            if query_l in line.lower():
+                snippet = line.strip()
+                if len(snippet) > 240:
+                    index = snippet.lower().find(query_l)
+                    start = max(0, index - 100)
+                    snippet = snippet[start:start + 240]
+                matches.append({
+                    "file": md_file.relative_to(root).as_posix(),
+                    "line": lineno,
+                    "snippet": snippet,
+                })
+                file_hits += 1
+                if file_hits >= 3 or len(matches) >= limit:
+                    break
+        if len(matches) >= limit:
+            break
+    return {"query": query, "count": len(matches), "matches": matches}
+
+
 def inspect_aia(path_str: str) -> dict:
     path = Path(path_str)
     if not path.is_file():
@@ -407,6 +468,18 @@ def inspect_aia(path_str: str) -> dict:
             screens = sorted(n for n in names if n.endswith(".scm"))
             blocks = sorted(n for n in names if n.endswith(".bky"))
             assets = sorted(n for n in names if n.startswith("assets/") and not n.endswith("/"))
+            component_types: set[str] = set()
+            block_count = 0
+            for name in screens:
+                raw = archive.read(name)[:2 * 1024 * 1024].decode("utf-8", errors="replace")
+                data = _parse_scm(raw)
+                if data is None:
+                    issues.append(f"could not parse screen file: {name}")
+                else:
+                    _collect_component_types(data, component_types)
+            for name in blocks:
+                raw = archive.read(name)[:5 * 1024 * 1024].decode("utf-8", errors="replace")
+                block_count += len(re.findall(r'<block\s+type="', raw))
             total_size = sum(info.file_size for info in archive.infolist())
     except zipfile.BadZipFile as exc:
         raise ToolError(f"Not a valid .aia/zip file: {exc}") from exc
@@ -416,6 +489,8 @@ def inspect_aia(path_str: str) -> dict:
         "issues": issues,
         "entries": len(names),
         "screens": screens,
+        "components": sorted(component_types),
+        "block_count": block_count,
         "blocks_files": blocks,
         "assets": assets,
         "total_uncompressed_bytes": total_size,
@@ -472,8 +547,20 @@ TOOLS = [
         },
     },
     {
+        "name": "search_docs",
+        "description": "Search the Markdown documentation under docs/markdown.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Text to search for."},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 10},
+            },
+            "required": ["query"],
+        },
+    },
+    {
         "name": "inspect_aia",
-        "description": "Inspect and validate an exported .aia project zip file.",
+        "description": "Inspect and validate an exported .aia project zip file, including components and block count.",
         "inputSchema": {
             "type": "object",
             "properties": {"path": {"type": "string", "description": "Path to the .aia file."}},
@@ -495,6 +582,8 @@ def call_tool(root: Path | None, name: str, arguments: dict) -> dict:
         return list_templates(root)
     if name == "validate_template":
         return validate_template(root, args.get("name", ""))
+    if name == "search_docs":
+        return search_docs(root, args.get("query", ""), int(args.get("limit", 10)))
     if name == "inspect_aia":
         return inspect_aia(args.get("path", ""))
     raise ToolError(f"Unknown tool: {name}")
