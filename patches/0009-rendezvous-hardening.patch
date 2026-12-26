@@ -1,0 +1,408 @@
+--- a/appinventor/misc/rendezvous/rendezvous.js
++++ b/appinventor/misc/rendezvous/rendezvous.js
+@@ -1,6 +1,7 @@
+ // Copyright 2013-2018 MIT, All rights reserved
+ // Released under the Apache License, Version 2.0
+ // http://www.apache.org/licenses/LICENSE-2.0
++// Modified by App Inventor-NEXT contributors, 2026.
+ 
+ var http = require('http');
+ var exec = require('child_process').exec;
+@@ -18,6 +19,10 @@
+ 
+ const pool = wp.pool(__dirname + '/logworker.js', {'maxWorkers' : 1});
+ 
++var MAX_BODY_BYTES = 64 * 1024;
++var MAX_QUEUE_LEN = 100;
++var KEY_RE = /^[A-Za-z0-9_.:-]{1,128}$/;
++
+ /**
+  * Add a uniform interface for remote address in Node.js
+  *
+@@ -55,91 +60,174 @@
+ 
+ var lock = new Lock({timeout: 5000});
+ 
++var validKey = function(key) {
++    return (typeof key === 'string') && KEY_RE.test(key);
++};
++
++var cleanText = function(value, maxLen) {
++    if (typeof value === 'number') {
++        value = String(value);
++    }
++    if (typeof value !== 'string') {
++        return '';
++    }
++    value = value.trim();
++    if (value.length > maxLen) {
++        value = value.substring(0, maxLen);
++    }
++    return value;
++};
++
++var clientIp = function(request) {
++    var ip = '';
++    if (request.remote && request.remote.ip) {
++        ip = String(request.remote.ip).split(',')[0].trim();
++    }
++    if (!/^[0-9A-Fa-f:.]{2,64}$/.test(ip)) {
++        return 'unknown';
++    }
++    return ip;
++};
++
++var sendText = function(response, status, body) {
++    response.writeHead(status, { "Content-Type" : "text/plain",
++                                 "Access-Control-Allow-Origin" : "*",
++                                 "Access-Control-Allow-Headers" : "origin, content-type"});
++    response.end(body);
++};
++
++var handlePost = function(request, response, data, tooLarge) {
++    var pathname = request.url.split('?')[0];
++    console.log('POST: url = ' + pathname.substring(0, 200));
++    if (tooLarge) {
++        sendText(response, 413, 'Request too large\n');
++        return;
++    }
++    if (pathname == '/rendezvous/') {
++        var params = querystring.parse(data);
++        var key = params.key;
++        if (key !== undefined && !validKey(key)) {
++            sendText(response, 400, 'Bad key\n');
++            return;
++        }
++        var version = cleanText(params.version, 64);
++        var api = cleanText(params.api, 64);
++        var ip = clientIp(request);
++        if (api && version && ip != 'unknown') {
++            pool.exec('recordVersion', [ip, api, version]);
++        }
++        if (key) {
++            mc.set('rr-' + key, JSON.stringify(params), 120); // Save for two minutes.
++        }
++        sendText(response, 200, 'OK\n');
++    } else if (pathname == '/rendezvous2/') {
++        var parsed;
++        try {
++            parsed = JSON.parse(data);
++        } catch (e) {
++            sendText(response, 400, 'Bad JSON\n');
++            return;
++        }
++        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
++            sendText(response, 400, 'Bad JSON\n');
++            return;
++        }
++        var key = parsed['key'];
++        if (key !== undefined && !validKey(key)) {
++            sendText(response, 400, 'Bad key\n');
++            return;
++        }
++        var first = parsed['first'];
++        if (first) {
++            var apiversion = cleanText(parsed['apiversion'], 64);
++            if (!apiversion) {
++                apiversion = '-1';
++            }
++            pool.exec('recordLog', [clientIp(request), cleanText(request.headers['user-agent'], 512), apiversion])
++                .then(function(result) {})
++                .catch(function(err) {
++                    console.log("recordLog: " + err.message);
++                });
++        }
++        if (key) {
++            // In this case we append data to what is in memcache
++            lock.acquire(key, function(done) {
++                mc.get('rr2-' + key, function(err, result) {
++                    var list = [];
++                    if (!err && result) {
++                        try {
++                            var prev = JSON.parse(result);
++                            if (Array.isArray(prev)) {
++                                list = prev;
++                            }
++                        } catch (e) {
++                            list = [];
++                        }
++                    }
++                    if (list.length >= MAX_QUEUE_LEN) {
++                        list = list.slice(list.length - MAX_QUEUE_LEN + 1);
++                    }
++                    list.push(parsed);
++                    mc.set('rr2-' + key, JSON.stringify(list), 120);
++                    done(false, true);
++                });
++            }, function(err, ret) {
++                if (err) {
++                    console.log("locking Error: " + err);
++                }
++            });
++        }
++        sendText(response, 200, 'OK\n');
++    } else {
++        response.writeHead(404, {});
++        response.end("");
++    }
++};
++
+ var server = function(request, response) {
+-    var data = "";
+     if (request.method == 'POST') { // A phone checking in
++        var data = "";
++        var bytes = 0;
++        var tooLarge = false;
+         request.on('data', function(chunk) {
++            if (tooLarge) {
++                return;
++            }
++            bytes += chunk.length;
++            if (bytes > MAX_BODY_BYTES) {
++                tooLarge = true;
++                data = "";
++                return;
++            }
+             data += chunk.toString();
+         });
+         request.on('end', function() {
+-            console.log('POST: url = ' + request.url);
+-            if (request.url == '/rendezvous/') {
+-	        data = querystring.parse(data);
+-	        var key = data.key;
+-                console.log("POST(rendezvous): key = " + key);
+-                var version = data.version;
+-                var api = data.api;
+-                var ip = request.remote.ip;
+-                if (!!api && !!ip && !!version) {
+-                    pool.exec('recordVersion', [ip, api, version]);
+-                }
+-	        if (key) {
+-	            var json = JSON.stringify(data);
+-	            mc.set('rr-' + key, json, 120); // Save for two minutes.
+-	        }
+-	        response.writeHead(200, "OK", { "Content-Type" : "text/plain",
+-					        "Access-Control-Allow-Origin" : "*",
+-					        "Access-Control-Allow-Headers" : "origin, content-type"});
+-	        response.end("OK\n");
+-            } else if (request.url == '/rendezvous2/') {
+-                data = JSON.parse(data);
+-                //      data = querystring.parse(data);
+-                var key = data['key'];
+-                var webrtc = data['webrtc'];
+-                var first = data['first'];
+-                if (first) {
+-                    var apiversion = data['apiversion'];
+-                    if (!apiversion) {
+-                        apiversion = -1;
+-                    }
+-                    pool.exec('recordLog', [request.remote.ip, request.headers['user-agent'], apiversion]).then(function(result) {})
+-                        .catch(function(err) {
+-                            console.log("recordLog: " + err.message);
+-                        });
+-                }
+-                if (key) {
+-                    // In this case we append data to what is in memcache
+-                    lock.acquire(key, function(done) {
+-                        mc.get('rr2-' + key, function(err, result) {
+-                            console.log('Memcache returned: ' + result);
+-                            if (!result) {
+-                                result = "[]";
+-                            }
+-                            result = JSON.parse(result);
+-                            result.push(data);
+-                            result = JSON.stringify(result);
+-                            mc.set('rr2-' + key, result, 120);
+-                            done(false, true);
+-                        });
+-                    }, function(err, ret) {
+-                        console.log("in done function");
+-                        if (err) {
+-                            console.log("locking Error: " + err);
+-                        }
+-                    });
++            try {
++                handlePost(request, response, data, tooLarge);
++            } catch (err) {
++                console.log('POST error: ' + err);
++                if (!response.headersSent) {
++                    sendText(response, 500, 'Error\n');
++                } else {
++                    response.end();
+                 }
+-                response.writeHead(200, "OK", { "Content-Type" : "text/plain",
+-				                "Access-Control-Allow-Origin" : "*",
+-				                "Access-Control-Allow-Headers" : "origin, content-type"});
+-                response.end("OK\n");
+-            } else {
+-                response.writeHead(404, '', {});
+-                response.end("");
+             }
+         });
+-
+     } else if (request.method == 'OPTIONS') {
+         response.writeHead(200, "OK", { "Content-Type" : "text/html",
+-				        "Access-Control-Allow-Origin" : "*",
+-				        "Access-Control-Allow-Headers" : "origin, content-type"});
++					"Access-Control-Allow-Origin" : "*",
++					"Access-Control-Allow-Headers" : "origin, content-type"});
+         response.end("");
+     } else { // request.method == 'GET'
+-        var url = request.url.split('/');
+-        console.log("GET: url = " + url + ' URL = ' + request.url);
++        var url = request.url.split('?')[0].split('/');
++        console.log("GET: url = " + url + ' URL = ' + request.url.substring(0, 200));
+         console.log("GET: url[1] = " + url[1]);
+         if (url[1] == 'rendezvous2') {
+             var key = url[url.length-1];
+-            if (key && (key == 'test')) {
++            if (key && !validKey(key)) {
++                response.writeHead(400, {});
++                response.end("");
++            } else if (key && (key == 'test')) {
+                 response.writeHead(200, "OK", { "Content-Type" : "application/json",
+ 				                "Access-Control-Allow-Origin" : "*",
+                                                 "Expires" : "Fri, 01 Jan 1990 00:00:00 GMT",
+@@ -147,15 +235,13 @@
+ 				                "Access-Control-Allow-Headers" : "origin, content-type"});
+                 response.end("Connection OK\n");
+             } else if (key) {
+-                console.log('ding');
+                 mc.get('rr2-' + key, function(err, result) {
+ 	            response.writeHead(200, "OK", { "Content-Type" : "application/json",
+ 					            "Access-Control-Allow-Origin" : "*",
+                                                     "Expires" : "Fri, 01 Jan 1990 00:00:00 GMT",
+                                                     "Cache-Control" : "no-cache, must-revalidate",
+ 					            "Access-Control-Allow-Headers" : "origin, content-type"});
+-	            console.log(request.remote);
+-	            response.end(result);
++	            response.end(err ? "" : (result || ""));
+                 });
+             } else {		// Not found
+                 response.writeHead(200, "OK", { "Content-Type" : "application/json",
+@@ -168,7 +254,10 @@
+         } else if (url[1] == 'rendezvous') {
+             var key = url[url.length-1];
+             console.log("GET(rendezvous): key = " + key);
+-            if (key && (key == 'test')) {
++            if (key && !validKey(key)) {
++                response.writeHead(400, {});
++                response.end("");
++            } else if (key && (key == 'test')) {
+ 	        response.writeHead(200, "OK", { "Content-Type" : "application/json",
+ 					        "Access-Control-Allow-Origin" : "*",
+                                                 "Expires" : "Fri, 01 Jan 1990 00:00:00 GMT",
+@@ -182,15 +271,14 @@
+                                                     "Expires" : "Fri, 01 Jan 1990 00:00:00 GMT",
+                                                     "Cache-Control" : "no-cache, must-revalidate",
+ 					            "Access-Control-Allow-Headers" : "origin, content-type"});
+-                    //		console.log(request.remote);
+-	            response.end(result);
++	            response.end(err ? "" : (result || ""));
+ 	        });
+             } else {		// Not found
+ 	        response.writeHead(200, "OK", { "Content-Type" : "application/json",
+                                                 "Cache-Control" : "no-cache, must-revalidate",
+                                                 "Expires" : "Fri, 01 Jan 1990 00:00:00 GMT",
+-					        "Access-Control-Allow-Origin" : "*",
+-					        "Access-Control-Allow-Headers" : "origin, content-type"});
++				                "Access-Control-Allow-Origin" : "*",
++				                "Access-Control-Allow-Headers" : "origin, content-type"});
+ 	        response.end("");
+             }
+         } else if ( url[1] == '') {
+@@ -204,10 +292,19 @@
+                          "<P>This is the MIT App Inventor Rendezvous Server, which appears to be\n" +
+                          "operating normally.</p></body></html>\n");
+         } else {
+-            response.writeHead(404, '', {});
++            response.writeHead(404, '');
+             response.end("");
+         }
+     }
+ };
+ 
+-http.createServer(server).listen(3000);
++var HOST = process.env.RENDEZVOUS_HOST || '0.0.0.0';
++var PORT = parseInt(process.env.RENDEZVOUS_PORT || '3000', 10) || 3000;
++
++if (require.main === module) {
++    http.createServer(server).listen(PORT, HOST, function() {
++        console.log('Rendezvous server listening on ' + HOST + ':' + PORT);
++    });
++}
++
++module.exports = server;
+--- a/appinventor/misc/rendezvous/logworker.js
++++ b/appinventor/misc/rendezvous/logworker.js
+@@ -1,6 +1,7 @@
+ // Copyright 2018 MIT, All rights reserved
+ // Released under the Apache License, Version 2.0
+ // http://www.apache.org/licenses/LICENSE-2.0
++// Modified by App Inventor-NEXT contributors, 2026.
+ 
+ var wp = require('workerpool');
+ var sqlite3 = require('sqlite3');
+@@ -11,6 +12,20 @@
+ var db = null;
+ var lock = new Lock({timeout: 5000});
+ 
++var cleanText = function(value, maxLen) {
++    if (typeof value === 'number') {
++        value = String(value);
++    }
++    if (typeof value !== 'string') {
++        return '';
++    }
++    value = value.trim();
++    if (value.length > maxLen) {
++        value = value.substring(0, maxLen);
++    }
++    return value;
++};
++
+ var setupdb = function() {
+     if (db === null) {
+         db = new sqlite3.Database('/data/data.sqlite3',
+@@ -29,15 +44,25 @@
+ };
+ 
+ var recordLog = function(ip, userAgent, apiversion) {
++    ip = cleanText(ip, 64);
++    userAgent = cleanText(userAgent, 512);
++    apiversion = cleanText(apiversion, 64);
+     setupdb();
+     if (nodb) {
+         return;
+     }
+     db.run("insert into log (time, ip, useragent, apiversion) values (?, ?, ?, ?)",
+-           [new Date().toISOString(), ip, userAgent, apiversion]);
++           [new Date().toISOString(), ip, userAgent, apiversion], function(err) {
++               if (err) {
++                   console.log("recordLog insert failed: " + err);
++               }
++           });
+ };
+ 
+ var recordVersion = function(ip, apiversion, versionname) {
++    ip = cleanText(ip, 64);
++    apiversion = cleanText(apiversion, 64);
++    versionname = cleanText(versionname, 64);
+     var date = new Date().toJSON().substring(0, 10);
+     var count;
+     setupdb();
+@@ -53,11 +78,13 @@
+                    var row;
+                    if (err) {
+                        console.log(err);
++                       done();
+                    } else {
+                        if (rows.length > 1) {
+                            console.log("rows = " + rows.length + " ip = " + ip
+-                                       + " version = " + version + " apiversion = "
++                                       + " version = " + versionname + " apiversion = "
+                                        + apiversion + " date = " + date);
++                           done();
+                        } else {
+                            if (rows.length != 0) {
+                                row = rows[0];

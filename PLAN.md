@@ -548,6 +548,19 @@ Patch: `patches/0008-password-hash-upgrade.patch` (applies cleanly on top of bat
 - [x] License note: `PasswordHash.java` is BSD 3-Clause (Taylor Hornby). The original notice stays. Added to `docs/LICENSE-REVIEW.md`.
 - [x] Check run: `javac -Xlint:all` passes; a Java test verified new hash good/bad, legacy SHA1 hash good/bad, and 12 bad-hash inputs (all return false without an exception). `createHash` took about 0.19 s and validation about 0.006 s on this machine. `LoginServlet` was not compiled (full appengine build needs the full toolchain).
 
+### 44. Rendezvous server hardening (done in local source tree; saved as a patch)
+Patch: `patches/0009-rendezvous-hardening.patch` (applies cleanly on top of batch 8 with `git apply --check`).
+- [x] `misc/rendezvous/rendezvous.js`: POST body limit is 64 KB; larger bodies get 413. Before, there was no limit.
+- [x] Bad JSON on `/rendezvous2/` gets 400 and does not crash the server. JSON must be an object (not null, string, or array).
+- [x] `key` must match `^[A-Za-z0-9_.:-]{1,128}$` on POST and GET. Bad keys get 400. Repeated `key` fields in the form body are rejected.
+- [x] `/rendezvous2/` queue keeps at most 100 entries. Bad stored queue JSON resets to an empty list instead of throwing.
+- [x] IP from `X-Forwarded-For` takes the first value and is limited to 2..64 hex/dot/colon characters. Bad values become `unknown`. Text fields passed to the log worker are trimmed and length-capped (ip 64, version/api 64, user agent 512).
+- [x] GET paths ignore query strings. Empty memcache results return an empty body. Log lines are capped at 200 characters.
+- [x] The server exports its request handler and starts listening only when run directly. Env vars `RENDEZVOUS_HOST` (default `0.0.0.0`) and `RENDEZVOUS_PORT` (default `3000`) set the listen address.
+- [x] `misc/rendezvous/logworker.js`: `recordVersion` now calls `done()` on `db.all` errors and on duplicate rows. Before, the lock stayed held until timeout. Fixed a `ReferenceError` (`version` -> `versionname`) in the duplicate-rows log line. Inputs are trimmed and length-capped. The `recordLog` insert has an error callback.
+- [x] Check run: `node --check` passes for both files. A Node HTTP test with stub modules passed 20 checks: root page, OPTIONS/CORS, bad JSON (3 cases), bad keys (4 cases), oversize 413, store/read 2 messages, `first` log, legacy store/read, test endpoint, missing key, bad GET key, queue cap at 100 (oldest dropped), and 404. A worker test with a fake database passed the error, duplicate-row, and sanitize paths.
+- [ ] Not checked: real memcached, workerpool processes, and SQLite. The Docker image still uses Ubuntu 16.04 and old Node, so a later update is needed.
+
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
 2. Section 2 correctness items (zip slip, ReceiveBuildServlet, BuildServer defaults, SAX hardening, RestServlet expiry, Security.java parsing).
