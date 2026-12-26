@@ -531,6 +531,13 @@ Patch: `patches/0006-aistarter-hardening.patch` (applies cleanly on top of batch
 - [x] Checks run: helper tests passed for device and origin allow/deny lists (with a stub `bottle` module). New finding: vendored Bottle 0.12.13 imports removed modules (`imp`, `cgi`), so `aiStarter.py` cannot start on Python 3.12+ (fails on local Python 3.14).
 - [ ] Open: upgrade vendored Bottle or replace it with a small stdlib server. Not run: real aiStarter start and browser flow.
 
+### 42. aiStarter stdlib server (done in local source tree; saved as a patch)
+Patch: `patches/0007-aistarter-stdlib-server.patch` (applies cleanly on top of batch 6 with `git apply --check`).
+- [x] Replaced vendored Bottle usage in `aiStarter.py` with the Python standard library `http.server.ThreadingHTTPServer`. All routes are kept: `/ping/`, `/utest/`, `/ucheck/`, `/echeck/`, `/start/`, `/emulatorreset/`, `/reset/`, `/replstart/<device>`, plus `OPTIONS`.
+- [x] Kept device validation, origin checks, and no-shell ADB calls from patch 6. Added `make_server(host, port)` and `main()` so tests can start the server on any port.
+- [x] Check run: live local HTTP test on an ephemeral port (real server thread, Python 3.14). `/ping/` returns 200 JSON with CORS; unknown route 404; evil Origin on `/start/` and `/reset/` returns 403; encoded `;` in device name returns 400; empty device returns 400; valid `emulator-5554` returns 200 with 3 mocked adb calls checked; `/reset/` returns 200 JSON and calls shutdown. All pass.
+- [ ] Vendored `misc/emulator-support/bottle.py` is unused now and can be removed later. Real browser flow with adb/emulator was not run.
+
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
 2. Section 2 correctness items (zip slip, ReceiveBuildServlet, BuildServer defaults, SAX hardening, RestServlet expiry, Security.java parsing).

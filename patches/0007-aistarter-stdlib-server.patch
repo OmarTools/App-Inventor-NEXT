@@ -1,0 +1,278 @@
+--- a/appinventor/misc/emulator-support/aiStarter.py
++++ b/appinventor/misc/emulator-support/aiStarter.py
+@@ -1,6 +1,7 @@
+ #!/usr/bin/python
+ # -*- coding: utf-8; fill-column: 120 -*-
+ # Modified by App Inventor-NEXT contributors, 2026.
++import json
+ import os
+ import platform
+ import re
+@@ -8,9 +9,8 @@
+ import sys
+ import config
+ 
+-from urllib.parse import urlparse
+-
+-from bottle import request, response, route, run
++from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
++from urllib.parse import unquote, urlparse
+ 
+ VERSION = '%d.%d.%d%s' % (config.ANDROID_PLATFORM, config.COMPANION_VERSION, config.MINOR_VERSION, config.BUILD_EXTRAS)
+ 
+@@ -51,123 +51,25 @@
+     return False
+ 
+ 
+-def deny_if_untrusted():
+-    source = request.headers.get('Origin') or request.headers.get('Referer')
+-    if origin_allowed(source):
+-        return False
+-    response.status = 403
+-    return True
+-
+-
+-@route('/ping/')
+-def ping():
+-    response.headers['Access-Control-Allow-Origin'] = '*'
+-    response.headers['Access-Control-Allow-Headers'] = 'origin, content-type'
+-    response.headers['Content-Type'] = 'application/json'
+-    return {
+-        "status": "OK",
+-        "version": VERSION
+-    }
++def is_trusted_request(headers):
++    source = headers.get('Origin') or headers.get('Referer')
++    return origin_allowed(source)
+ 
+ 
+-@route('/utest/')
+-def utest():
+-    response.headers['Access-Control-Allow-Origin'] = '*'
+-    response.headers['Access-Control-Allow-Headers'] = 'origin, content-type'
+-    response.headers['Content-Type'] = 'application/json'
+-    device = checkrunning(False)
++def device_status(device):
+     if device:
+         return {
+             "status": "OK",
+             "device": device,
+             "version": VERSION
+         }
+-    else:
+-        return {
+-            "status": "NO",
+-            "version": VERSION
+-        }
+-
+-
+-@route('/start/')
+-def start():
+-    if deny_if_untrusted():
+-        return ''
+-    subprocess.call(RUN_EMULATOR, shell=True)
+-    response.headers['Access-Control-Allow-Origin'] = '*'
+-    response.headers['Access-Control-Allow-Headers'] = 'origin, content-type'
+-    return ''
+-
+-
+-@route('/emulatorreset/')
+-def emulatorreset():
+-    if deny_if_untrusted():
+-        return ''
+-    subprocess.call(RESET_EMULATOR, shell=True)
+-    response.headers['Access-Control-Allow-Origin'] = '*'
+-    response.headers['Access-Control-Allow-Headers'] = 'origin, content-type'
+-    return ''
+-
+-
+-@route('/echeck/')
+-def echeck():
+-    response.headers['Access-Control-Allow-Origin'] = '*'
+-    response.headers['Access-Control-Allow-Headers'] = 'origin, content-type'
+-    response.headers['Content-Type'] = 'application/json'
+-    device = checkrunning(True)
+-    if device:
+-        return {
+-            "status": "OK",
+-            "device": device,
+-            "version": VERSION
+-        }
+-    else:
+-        return {
+-            "status": "NO",
+-            "version": VERSION
+-        }
+-
+-
+-@route('/ucheck/')
+-def ucheck():
+-    response.headers['Access-Control-Allow-Origin'] = '*'
+-    response.headers['Access-Control-Allow-Headers'] = 'origin, content-type'
+-    response.headers['Content-Type'] = 'application/json'
+-    device = checkrunning(False)
+-    if device:
+-        return {
+-            "status": "OK",
+-            "device": device,
+-            "version": VERSION
+-        }
+-    else:
+-        return {
+-            "status": "NO",
+-            "version": VERSION
+-        }
+-
+-
+-@route('/reset/')
+-def reset():
+-    if deny_if_untrusted():
+-        return ''
+-    response.headers['Access-Control-Allow-Origin'] = '*'
+-    response.headers['Access-Control-Allow-Headers'] = 'origin, content-type'
+-    response.headers['Content-Type'] = 'application/json'
+-    shutdown()
+     return {
+-        "status": "OK",
++        "status": "NO",
+         "version": VERSION
+     }
+ 
+ 
+-@route('/replstart/:device')
+-def replstart(device=None):
+-    if deny_if_untrusted():
+-        return ''
+-    if not valid_device(device):
+-        response.status = 400
+-        return ''
++def start_companion(device):
+     print('Device =', device)
+     try:
+         subprocess.check_output([ADB, '-s', device, 'forward', 'tcp:8001', 'tcp:8001'])
+@@ -176,12 +78,76 @@
+         subprocess.check_output([
+             ADB, '-s', device, 'shell', 'am', 'start', '-a', 'android.intent.action.VIEW',
+             '-n', 'edu.mit.appinventor.aicompanion3/.Screen1', '--ez', 'rundirect', 'true'])
+-        response.headers['Access-Control-Allow-Origin'] = '*'
+-        response.headers['Access-Control-Allow-Headers'] = 'origin, content-type'
+-        return ''
+     except subprocess.CalledProcessError as e:
+         print('Problem starting companion app : status', e.returncode)
+-        return ''
++
++
++class AiStarterHandler(BaseHTTPRequestHandler):
++    server_version = 'aiStarter/' + VERSION
++
++    def log_message(self, fmt, *args):
++        sys.stderr.write('%s - %s\n' % (self.address_string(), fmt % args))
++
++    def _send(self, status, body=b'', content_type=None, cors=False):
++        if isinstance(body, str):
++            body = body.encode('utf-8')
++        self.send_response(status)
++        if cors:
++            self.send_header('Access-Control-Allow-Origin', '*')
++            self.send_header('Access-Control-Allow-Headers', 'origin, content-type')
++        if content_type:
++            self.send_header('Content-Type', content_type)
++        self.send_header('Content-Length', str(len(body)))
++        self.end_headers()
++        if body:
++            self.wfile.write(body)
++
++    def _send_json(self, payload, status=200):
++        self._send(status, json.dumps(payload), 'application/json', cors=True)
++
++    def _deny_if_untrusted(self):
++        if is_trusted_request(self.headers):
++            return False
++        self._send(403, '')
++        return True
++
++    def do_OPTIONS(self):
++        self._send(200, '', cors=True)
++
++    def do_GET(self):
++        path = urlparse(self.path).path
++        if path == '/ping/':
++            self._send_json({"status": "OK", "version": VERSION})
++        elif path in ('/utest/', '/ucheck/'):
++            self._send_json(device_status(checkrunning(False)))
++        elif path == '/echeck/':
++            self._send_json(device_status(checkrunning(True)))
++        elif path == '/start/':
++            if self._deny_if_untrusted():
++                return
++            subprocess.call(RUN_EMULATOR, shell=True)
++            self._send(200, '', cors=True)
++        elif path == '/emulatorreset/':
++            if self._deny_if_untrusted():
++                return
++            subprocess.call(RESET_EMULATOR, shell=True)
++            self._send(200, '', cors=True)
++        elif path == '/reset/':
++            if self._deny_if_untrusted():
++                return
++            shutdown()
++            self._send_json({"status": "OK", "version": VERSION})
++        elif path.startswith('/replstart/'):
++            if self._deny_if_untrusted():
++                return
++            device = unquote(path[len('/replstart/'):])
++            if not valid_device(device):
++                self._send(400, '')
++                return
++            start_companion(device)
++            self._send(200, '', cors=True)
++        else:
++            self._send(404, 'Not Found\n', 'text/plain; charset=utf-8')
+ 
+ 
+ def checkrunning(emulator):
+@@ -195,8 +161,8 @@
+                 if emulator:
+                     match = re.search(r'^(emulator-\d+)\s+device$', line)
+                 else:
+-                    if re.search(r'^(emulator-\d+)\s+device$', line): # We are emulator
+-                        continue                                      # Skip it
++                    if re.search(r'^(emulator-\d+)\s+device$', line):  # We are emulator
++                        continue                                        # Skip it
+                     match = re.search(r'^([\w\d]+)\s+device$', line)
+                 if match:
+                     break
+@@ -228,11 +194,15 @@
+     try:
+         killemulator()
+         killadb()
+-    except:
++    except Exception:
+         pass
+ 
+ 
+-if __name__ == '__main__':
++def make_server(host='127.0.0.1', port=8004):
++    return ThreadingHTTPServer((host, port), AiStarterHandler)
++
++
++def main():
+     print('App Inventor version:', VERSION, '\n')
+     print('Architecture:', platform.machine(), '\n')
+     print('AppInventor tools located here:', PLATDIR, '\n')
+@@ -241,4 +211,14 @@
+     import atexit
+     atexit.register(shutdown)
+ 
+-    run(host='127.0.0.1', port=8004)
++    server = make_server()
++    try:
++        server.serve_forever()
++    except KeyboardInterrupt:
++        pass
++    finally:
++        server.server_close()
++
++
++if __name__ == '__main__':
++    main()
