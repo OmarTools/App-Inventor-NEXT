@@ -1,0 +1,237 @@
+--- /dev/null
++++ b/appinventor/appengine/src/com/google/appinventor/server/util/ZipEntryUtil.java
+@@ -0,0 +1,41 @@
++// -*- mode: java; c-basic-offset: 2; -*-
++// Copyright 2026 App Inventor-NEXT contributors
++// Released under the Apache License, Version 2.0
++// http://www.apache.org/licenses/LICENSE-2.0
++
++package com.google.appinventor.server.util;
++
++/**
++ * Helpers for zip entry names.
++ */
++public final class ZipEntryUtil {
++  private ZipEntryUtil() {
++  }
++
++  /**
++   * Returns true when a zip entry name is safe to store as a project file path.
++   * Rejects absolute paths, backslashes, NUL, control characters, and "." or ".." segments.
++   *
++   * @param name  the zip entry name
++   * @return  true if the name is safe
++   */
++  public static boolean isSafeEntryName(String name) {
++    if (name == null || name.isEmpty() || name.length() > 1024
++        || name.startsWith("/") || name.endsWith("/") || name.startsWith("\\")
++        || name.indexOf('\\') >= 0 || name.indexOf('\0') >= 0) {
++      return false;
++    }
++    for (int i = 0; i < name.length(); i++) {
++      char c = name.charAt(i);
++      if (c < 0x20 || c == 0x7f) {
++        return false;
++      }
++    }
++    for (String segment : name.split("/")) {
++      if (segment.equals("..") || segment.equals(".")) {
++        return false;
++      }
++    }
++    return true;
++  }
++}
+--- a/appinventor/appengine/src/com/google/appinventor/server/ReceiveBuildServlet.java
++++ b/appinventor/appengine/src/com/google/appinventor/server/ReceiveBuildServlet.java
+@@ -3,16 +3,19 @@
+ // Copyright 2011-2019 MIT, All rights reserved
+ // Released under the Apache License, Version 2.0
+ // http://www.apache.org/licenses/LICENSE-2.0
++// Modified by App Inventor-NEXT contributors, 2026.
+ 
+ package com.google.appinventor.server;
+ 
+ import com.google.appinventor.server.encryption.EncryptionException;
++import com.google.appinventor.server.flags.Flag;
+ import com.google.appinventor.server.project.utils.Security;
+ import com.google.appinventor.server.storage.StorageIo;
+ import com.google.appinventor.server.storage.StorageIoInstanceHolder;
++import com.google.appinventor.server.util.ZipEntryUtil;
+ import com.google.appinventor.shared.storage.StorageUtil;
+-import com.google.common.io.ByteStreams;
+ 
++import java.io.ByteArrayOutputStream;
+ import java.io.IOException;
+ import java.util.logging.Logger;
+ import java.util.zip.ZipEntry;
+@@ -36,6 +39,11 @@
+   // Logging support
+   private static final Logger LOG = Logger.getLogger(ReceiveBuildServlet.class.getName());
+ 
++  private static final Flag<Float> maxReceiveSizeMegs =
++      Flag.createFlag("max.build.receive.megs", 100f);
++  private static final Flag<Integer> maxReceiveEntries =
++      Flag.createFlag("max.build.receive.entries", 1000);
++
+   private final OdeAuthFilter odeFilter = new OdeAuthFilter();
+   private final transient StorageIo storageIo = StorageIoInstanceHolder.getInstance();
+ 
+@@ -44,10 +52,12 @@
+     // URIs for receivebuild requests are structured as follows:
+     //   /<baseurl>/receivebuild/encryptedUserAndProjectId/fileId
+     String uriComponents[] = req.getRequestURI().split("/", 5);
+-
+-    // TODO(lizlooney,user) If the URI doesn't contain enough components, the following lines
+-    // will throw an ArrayIndexOutOfBoundsException. We could deal with that outcome more cleanly
+-    // by returning an HTTP error code. This applies to all of our servlets.
++    if (uriComponents.length < 5
++        || !ZipEntryUtil.isSafeEntryName(uriComponents[4])
++        || uriComponents[4].contains("/")) {
++      resp.sendError(HttpServletResponse.SC_BAD_REQUEST, "Bad request");
++      return;
++    }
+ 
+     String userId;
+     long projectId;
+@@ -62,22 +72,53 @@
+     odeFilter.setUserFromUserId(userId, false, false, 0, "", "");
+     try {
+       String buildFileDirPath = uriComponents[4];
++      long maxBytes = (long) (maxReceiveSizeMegs.get() * 1024 * 1024);
++      long totalBytes = 0;
++      int entryCount = 0;
+       ZipInputStream zipInputStream = new ZipInputStream(req.getInputStream());
+       while (true) {
+         ZipEntry zipEntry = zipInputStream.getNextEntry();
+         if (zipEntry == null) {
+           break;
+         }
++        if (zipEntry.isDirectory()) {
++          continue;
++        }
+         String fileName = zipEntry.getName();
+-        byte[] fileBytes = ByteStreams.toByteArray(zipInputStream);
++        entryCount++;
++        if (entryCount > maxReceiveEntries.get()) {
++          resp.sendError(HttpServletResponse.SC_BAD_REQUEST, "Too many files");
++          return;
++        }
++        if (!ZipEntryUtil.isSafeEntryName(fileName)) {
++          resp.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid file name");
++          return;
++        }
++        ByteArrayOutputStream contentStream = new ByteArrayOutputStream();
++        byte[] buffer = new byte[8192];
++        int read;
++        while ((read = zipInputStream.read(buffer)) != -1) {
++          totalBytes += read;
++          if (totalBytes > maxBytes) {
++            resp.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE,
++                "Build output too large");
++            return;
++          }
++          contentStream.write(buffer, 0, read);
++        }
++        byte[] fileBytes = contentStream.toByteArray();
+         if (StorageUtil.ANDROID_KEYSTORE_FILENAME.equals(fileName)) {
+           LOG.info("Saving android.keystore for user: " + userId);
+           storageIo.addFilesToUser(userId, StorageUtil.ANDROID_KEYSTORE_FILENAME);
+           storageIo.uploadRawUserFile(userId, fileName, fileBytes);
+         } else if (fileName.equals("build.status")) {
+-          int progress = Integer.parseInt((new String(fileBytes)).trim());
+-          LOG.info("Received a build.status file contents = " + progress);
+-          storageIo.storeBuildStatus(userId, projectId, progress);
++          try {
++            int progress = Integer.parseInt((new String(fileBytes)).trim());
++            LOG.info("Received a build.status file contents = " + progress);
++            storageIo.storeBuildStatus(userId, projectId, progress);
++          } catch (NumberFormatException e) {
++            LOG.warning("Ignoring invalid build.status from build server");
++          }
+         } else {
+           String filePath = buildFileDirPath + "/" + fileName;
+           LOG.info("Saving build output files: " + filePath);
+--- a/appinventor/appengine/src/com/google/appinventor/server/FileImporterImpl.java
++++ b/appinventor/appengine/src/com/google/appinventor/server/FileImporterImpl.java
+@@ -16,6 +16,7 @@
+ import com.google.appinventor.server.storage.StorageIo;
+ import com.google.appinventor.server.storage.StorageIoInstanceHolder;
+ import com.google.appinventor.server.storage.ZipSigner;
++import com.google.appinventor.server.util.ZipEntryUtil;
+ import com.google.appinventor.shared.rpc.UploadResponse;
+ import com.google.appinventor.shared.rpc.project.Project;
+ import com.google.appinventor.shared.rpc.project.RawFile;
+@@ -123,7 +124,7 @@
+           if (entryCount > maxImportEntries.get()) {
+             throw new FileImporterException(UploadResponse.Status.FILE_TOO_LARGE, fileName);
+           }
+-          if (!isSafeEntryName(fileName)) {
++          if (!ZipEntryUtil.isSafeEntryName(fileName)) {
+             throw new FileImporterException(UploadResponse.Status.NOT_PROJECT_ARCHIVE);
+           }
+           if (entry.getSize() > maxImportBytes) {
+@@ -297,20 +298,6 @@
+   ////////////////////////////////////////////////////////////////////////////
+ 
+ 
+-  private static boolean isSafeEntryName(String fileName) {
+-    if (fileName == null || fileName.isEmpty() || fileName.length() > 1024
+-        || fileName.startsWith("/") || fileName.startsWith("\\")
+-        || fileName.indexOf('\\') >= 0 || fileName.indexOf('\0') >= 0) {
+-      return false;
+-    }
+-    for (String segment : fileName.split("/")) {
+-      if (segment.equals("..") || segment.equals(".")) {
+-        return false;
+-      }
+-    }
+-    return true;
+-  }
+-
+   private String determineStatus(String oldStatus, int sigResult) {
+     switch(sigResult) {
+       case 0:                  // Valid Signature
+--- a/appinventor/appengine/src/com/google/appinventor/server/tokenauth/TokenAuthServiceImpl.java
++++ b/appinventor/appengine/src/com/google/appinventor/server/tokenauth/TokenAuthServiceImpl.java
+@@ -2,6 +2,7 @@
+ // Copyright 2017-2023 MIT, All rights reserved
+ // Released under the Apache License, Version 2.0
+ // http://www.apache.org/licenses/LICENSE-2.0
++// Modified by App Inventor-NEXT contributors, 2026.
+ 
+ package com.google.appinventor.server.tokenauth;
+ 
+@@ -75,6 +76,10 @@
+    */
+   @Override
+   public String getCloudDBToken() {
++    if (SECRET_KEY_CLOUD_DB.isEmpty() || SECRET_KEY_UUID.isEmpty()) {
++      LOG.severe("CloudDB token secrets are not set; refusing to sign with an empty key");
++      return null;
++    }
+     byte [] hunsigned = createCloudDBUnsigned(getHuuid()).toByteArray();
+     if (hunsigned != null) {
+       try {
+@@ -122,6 +127,10 @@
+    */
+   @Override
+   public String getTranslateToken() {
++    if (SECRET_KEY_TRANSLATE.isEmpty()) {
++      LOG.severe("Translation token secret is not set; refusing to sign with an empty key");
++      return null;
++    }
+     try {
+       byte [] utoken =
+         TranslatorToken.unsigned.newBuilder().setHuuid(userInfoProvider.getUserId()).build().toByteArray();
+@@ -150,6 +159,10 @@
+    */
+   @Override
+   public String getChatBotToken() {
++    if (SECRET_KEY_CHATBOT.isEmpty()) {
++      LOG.severe("ChatBot token secret is not set; refusing to sign with an empty key");
++      return null;
++    }
+     try {
+       byte [] utoken =
+         ChatBotToken.unsigned.newBuilder().setHuuid(userInfoProvider.getUserId()).build().toByteArray();

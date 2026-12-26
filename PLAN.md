@@ -510,6 +510,13 @@ Patch: `patches/0003-open-redirect-fix.patch` (applies cleanly on top of batch 2
 - [x] Tests: 8 tests pass, including an optional real-source test (`APP_INVENTOR_ROOT`): all 12 templates pass, docs search works, and `HelloPurr.zip` returns components `[Button, Form, Sound]` with 4 blocks.
 - [ ] Next MCP ideas: project directory check, extension listing, MCP resources for component docs, optional write tools with limits.
 
+### 39. Implementation batch 4 (done in local source tree; saved as a patch)
+Patch: `patches/0004-build-receive-and-token-hardening.patch` (applies cleanly on top of batch 3 with `git apply --check`).
+- [x] New `ZipEntryUtil.isSafeEntryName`: rejects empty names, names over 1024 chars, leading or trailing `/`, backslashes, NUL/control characters, and `.`/`..` segments. `FileImporterImpl` now uses it (private copy removed).
+- [x] `ReceiveBuildServlet`: checks the URI has 5 parts and the build folder name is safe; validates every zip entry name; skips directories; caps entries (flag `max.build.receive.entries`, default 1000) and total bytes (flag `max.build.receive.megs`, default 100 MB); ignores invalid `build.status` numbers instead of throwing.
+- [x] `TokenAuthServiceImpl`: refuses to sign CloudDB, translation, or ChatBot tokens when the matching secret flag is empty (logs a severe message and returns null) instead of using an empty HMAC key.
+- [x] Checks run: `javac` compile of `ZipEntryUtil` plus a test harness (bad and good names, passes); `git apply --check` on patch 4 (pass); MCP tests 8/8 pass with real source. Not run: full `ant` build, server Java tests.
+
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
 2. Section 2 correctness items (zip slip, ReceiveBuildServlet, BuildServer defaults, SAX hardening, RestServlet expiry, Security.java parsing).
