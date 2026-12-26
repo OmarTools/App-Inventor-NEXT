@@ -31,6 +31,7 @@ The `appinventor/lib/` folder (about 551 MB) holds many jars. They keep their ow
 |---|---|---|
 | `lib/kawa/LICENSE` | MIT-style permissive | Keep the notice. |
 | `lib/proguard/LICENSE.md` | GNU GPL v2 | Build tool, separate program. Keep the license and source link. Do not copy its code into Apache-licensed files. |
+| `appengine/.../server/util/PasswordHash.java` | BSD 3-Clause (Taylor Hornby) | Keep the BSD notice. Compatible with Apache 2.0. Our changes are marked as modified by App Inventor-NEXT. |
 | Other jars (GWT, Guava, BouncyCastle, Jetty, etc.) | Mixed | Need a full license/notice report before shipping binaries. |
 
 Pushing the whole upstream snapshot is allowed under Apache 2.0 for the project code, but

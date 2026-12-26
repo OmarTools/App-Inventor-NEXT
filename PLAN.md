@@ -538,6 +538,16 @@ Patch: `patches/0007-aistarter-stdlib-server.patch` (applies cleanly on top of b
 - [x] Check run: live local HTTP test on an ephemeral port (real server thread, Python 3.14). `/ping/` returns 200 JSON with CORS; unknown route 404; evil Origin on `/start/` and `/reset/` returns 403; encoded `;` in device name returns 400; empty device returns 400; valid `emulator-5554` returns 200 with 3 mocked adb calls checked; `/reset/` returns 200 JSON and calls shutdown. All pass.
 - [ ] Vendored `misc/emulator-support/bottle.py` is unused now and can be removed later. Real browser flow with adb/emulator was not run.
 
+### 43. Password hashing upgrade and bad-hash handling (done in local source tree; saved as a patch)
+Patch: `patches/0008-password-hash-upgrade.patch` (applies cleanly on top of batch 7 with `git apply --check`).
+- [x] New password hashes use PBKDF2-HMAC-SHA256 with 120,000 iterations and a 32-byte hash, in the format `sha256:iterations:salt:hash` (`PasswordHash.createHash`).
+- [x] `PasswordHash.validatePassword` still accepts old `iterations:salt:hash` hashes (PBKDF2-HMAC-SHA1) and checks them with the stored iteration count.
+- [x] Bad stored hashes (null, empty, wrong part count, bad hex, odd hex length, too-short or too-long salt/hash, iteration count outside 1000..10,000,000) return `false` now. Before, some of these threw `NumberFormatException` or index errors.
+- [x] Null password returns `false`. Hex parsing is strict (no silent truncation of odd-length strings).
+- [x] `LoginServlet` re-hashes an old-format hash to the new format after a good login. A failure here is logged and does not block the login.
+- [x] License note: `PasswordHash.java` is BSD 3-Clause (Taylor Hornby). The original notice stays. Added to `docs/LICENSE-REVIEW.md`.
+- [x] Check run: `javac -Xlint:all` passes; a Java test verified new hash good/bad, legacy SHA1 hash good/bad, and 12 bad-hash inputs (all return false without an exception). `createHash` took about 0.19 s and validation about 0.006 s on this machine. `LoginServlet` was not compiled (full appengine build needs the full toolchain).
+
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
 2. Section 2 correctness items (zip slip, ReceiveBuildServlet, BuildServer defaults, SAX hardening, RestServlet expiry, Security.java parsing).
