@@ -1,0 +1,324 @@
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/wizards/TemplateUploadWizard.java b/appinventor/appengine/src/com/google/appinventor/client/wizards/TemplateUploadWizard.java
+index d55b5ae..1ce9fe8 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/wizards/TemplateUploadWizard.java
++++ b/appinventor/appengine/src/com/google/appinventor/client/wizards/TemplateUploadWizard.java
+@@ -30,6 +30,8 @@ import com.google.gwt.event.dom.client.ChangeEvent;
+ import com.google.gwt.event.dom.client.ChangeHandler;
+ import com.google.gwt.event.dom.client.ClickEvent;
+ import com.google.gwt.event.dom.client.ClickHandler;
++import com.google.gwt.event.dom.client.KeyUpEvent;
++import com.google.gwt.event.dom.client.KeyUpHandler;
+ import com.google.gwt.http.client.Request;
+ import com.google.gwt.http.client.RequestBuilder;
+ import com.google.gwt.http.client.RequestCallback;
+@@ -54,6 +56,7 @@ import com.google.gwt.user.client.ui.Image;
+ import com.google.gwt.user.client.ui.Label;
+ import com.google.gwt.user.client.ui.ListBox;
+ import com.google.gwt.user.client.ui.SimplePanel;
++import com.google.gwt.user.client.ui.TextBox;
+ import com.google.gwt.view.client.ProvidesKey;
+ import com.google.gwt.view.client.SelectionChangeEvent;
+ import com.google.gwt.view.client.SingleSelectionModel;
+@@ -240,6 +243,10 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+    * UI Panel holding the template list.
+    */
+   private FlowPanel templatePanel;
++  private FlowPanel templateFilterPanel;
++  private TextBox templateSearch;
++  private ListBox categoryFilter;
++  private ArrayList<TemplateInfo> currentTemplates = new ArrayList<TemplateInfo>();
+ 
+   /**
+    * UI Listbox of template Urls.
+@@ -400,13 +407,35 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+     panel.addStyleName("ode-VerticalLayout");
+     panel.addStyleName("ode-VerticalLayout-center");
+ 
++    templatesMenu = makeTemplatesMenu();
++
++    templateFilterPanel = new FlowPanel();
++    templateFilterPanel.setStyleName("ode-HorizontalLayout");
++    templateSearch = new TextBox();
++    templateSearch.getElement().setPropertyString("placeholder", "Search templates");
++    templateSearch.addKeyUpHandler(new KeyUpHandler() {
++      @Override
++      public void onKeyUp(KeyUpEvent event) {
++        renderFilteredTemplates();
++      }
++    });
++    categoryFilter = new ListBox();
++    categoryFilter.addChangeHandler(new ChangeHandler() {
++      @Override
++      public void onChange(ChangeEvent event) {
++        renderFilteredTemplates();
++      }
++    });
++    templateFilterPanel.add(new Label("Search:"));
++    templateFilterPanel.add(templateSearch);
++    templateFilterPanel.add(new Label("Category:"));
++    templateFilterPanel.add(categoryFilter);
++    panel.add(templateFilterPanel);
++
+     templatePanel = new FlowPanel();
+     templatePanel.setStyleName("ode-HorizontalLayout");
+-    templatePanel.add(makeTemplateSelector(templates));
+-    if (templates.size() > 0)
+-      templatePanel.add(new TemplateWidget(templates.get(0), templateHostUrl));
+-
+-    templatesMenu = makeTemplatesMenu();
++    setCurrentTemplates(templates);
++    renderFilteredTemplates();
+ 
+     FlowPanel hPanel = new FlowPanel();
+     hPanel.setStyleName("ode-HorizontalLayout");
+@@ -572,19 +601,101 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+     if (templates == null)
+       return;
+ 
+-    // Display the templates for the the selected Url.
++    // Display the templates for the selected Url.
++    setCurrentTemplates(templates);
++    renderFilteredTemplates();
++  }
++
++  private void setCurrentTemplates(ArrayList<TemplateInfo> templates) {
++    currentTemplates = new ArrayList<TemplateInfo>(templates);
++    if (categoryFilter == null || templateSearch == null) {
++      return;
++    }
++    String previous = categoryFilter.getItemCount() > 0
++        ? categoryFilter.getValue(categoryFilter.getSelectedIndex()) : "";
++    while (categoryFilter.getItemCount() > 0) {
++      categoryFilter.removeItem(0);
++    }
++    categoryFilter.addItem("All categories");
++    ArrayList<String> categories = new ArrayList<String>();
++    for (TemplateInfo template : templates) {
++      if (template.category == null || template.category.length() == 0) {
++        continue;
++      }
++      boolean found = false;
++      for (String seen : categories) {
++        if (seen.equalsIgnoreCase(template.category)) {
++          found = true;
++          break;
++        }
++      }
++      if (!found) {
++        categories.add(template.category);
++      }
++    }
++    for (String category : categories) {
++      categoryFilter.addItem(category);
++    }
++    if (previous.length() > 0) {
++      for (int k = 0; k < categoryFilter.getItemCount(); k++) {
++        if (categoryFilter.getValue(k).equalsIgnoreCase(previous)) {
++          categoryFilter.setSelectedIndex(k);
++          break;
++        }
++      }
++    }
++    templateSearch.setText("");
++  }
++
++  private boolean matchesSearch(TemplateInfo template, String query) {
++    StringBuilder text = new StringBuilder();
++    text.append(template.name).append(' ').append(template.subtitle).append(' ')
++        .append(template.description).append(' ').append(template.category).append(' ')
++        .append(template.level).append(' ').append(template.backend).append(' ')
++        .append(template.monetization).append(' ').append(template.appTheme).append(' ')
++        .append(template.id);
++    for (String tag : template.tags) {
++      text.append(' ').append(tag);
++    }
++    for (String component : template.components) {
++      text.append(' ').append(component);
++    }
++    for (String need : template.requires) {
++      text.append(' ').append(need);
++    }
++    return text.toString().toLowerCase().contains(query);
++  }
++
++  private void renderFilteredTemplates() {
++    if (templatePanel == null || currentTemplates == null) {
++      return;
++    }
++    String query = templateSearch == null ? "" : templateSearch.getText().trim().toLowerCase();
++    String category = categoryFilter == null || categoryFilter.getItemCount() == 0
++        ? "" : categoryFilter.getValue(categoryFilter.getSelectedIndex());
++    ArrayList<TemplateInfo> visible = new ArrayList<TemplateInfo>();
++    for (TemplateInfo template : currentTemplates) {
++      if (category.length() > 0 && !category.equals("All categories")
++          && !category.equalsIgnoreCase(template.category)) {
++        continue;
++      }
++      if (query.length() > 0 && !matchesSearch(template, query)) {
++        continue;
++      }
++      visible.add(template);
++    }
+     for (int k = 0; k < templatePanel.getWidgetCount(); k++) {
+       templatePanel.getWidget(k).removeFromParent();
+     }
+-    FlowPanel parent = (FlowPanel) templatePanel.getParent();
+-    templatePanel.removeFromParent();
+-    templatePanel = new FlowPanel();
+-    templatePanel.setStyleName("ode-HorizontalLayout");
+-    // Add the new templates
+-    templatePanel.add(makeTemplateSelector(templates));
+-    if (templates.size() > 0)
+-      templatePanel.add(new TemplateWidget(templates.get(0), templateHostUrl));
+-    parent.add(templatePanel);
++    if (visible.isEmpty()) {
++      selectedTemplateNAME = null;
++      templatePanel.add(new Label("No templates match your search."));
++      return;
++    }
++    selectedTemplateNAME = visible.get(0).name;
++    templatePanel.add(makeTemplateSelector(visible));
++    TemplateWidget.setTemplate(visible.get(0), templateHostUrl);
++    templatePanel.add(new TemplateWidget(visible.get(0), templateHostUrl));
+   }
+ 
+   /**
+@@ -897,10 +1008,52 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+   public static class TemplateWidget extends Composite {
+     private static Label title = new Label();
+     private static Label subtitle = new Label();
+-    private static Image image = new Image();
++    private static Label badges = new Label();
+     private static HTML descriptionHtml = new HTML();
++    private static HTML detailsHtml = new HTML();
++    private static Image image = new Image();
++    private static Button themeToggle = new Button("Dark preview");
++    private static TemplateInfo currentInfo = null;
++    private static String currentHostUrl = "";
++    private static boolean showingDark = false;
+     private FlowPanel panel;
+ 
++    static {
++      themeToggle.addClickHandler(new ClickHandler() {
++        @Override
++        public void onClick(ClickEvent event) {
++          if (currentInfo == null || currentInfo.screenshotDarkStr.equals("")) {
++            return;
++          }
++          showingDark = !showingDark;
++          themeToggle.setText(showingDark ? "Light preview" : "Dark preview");
++          updateImage();
++        }
++      });
++    }
++
++    private static void appendBadge(StringBuilder text, String value) {
++      if (value == null || value.trim().length() == 0) {
++        return;
++      }
++      if (text.length() > 0) {
++        text.append(" | ");
++      }
++      text.append(value.trim());
++    }
++
++    private static void updateImage() {
++      if (currentInfo == null) {
++        return;
++      }
++      String shot = showingDark ? currentInfo.screenshotDarkStr : currentInfo.screenshotStr;
++      if (!shot.equals("")) {
++        image.setUrl(currentHostUrl + TEMPLATES_ROOT_DIRECTORY + currentInfo.name + "/" + shot);
++      } else {
++        image.setResource(Ode.getImageBundle().appInventorLogo());
++      }
++    }
++
+     public TemplateWidget(TemplateInfo info, String hostUrl) {
+       setTemplate(info, hostUrl);
+ 
+@@ -909,9 +1062,12 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+       panel.add(title);
+       title.getElement().getStyle().setFontWeight(Style.FontWeight.BOLD);
+       panel.add(subtitle);
++      panel.add(badges);
+       descriptionHtml.setHTML(info.description);
+       panel.add(descriptionHtml);
++      panel.add(detailsHtml);
+       panel.add(image);
++      panel.add(themeToggle);
+       SimplePanel wrapper = new SimplePanel();
+       wrapper.getElement().getStyle().setOverflowY(Style.Overflow.SCROLL);
+       wrapper.add(panel);
+@@ -921,24 +1077,60 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+     }
+ 
+     public static void setTemplate(TemplateInfo info, String hostUrl) {
++      currentInfo = info;
++      currentHostUrl = hostUrl;
++      showingDark = false;
+       title.setText(info.name);
+       subtitle.setText(info.subtitle);
+       descriptionHtml.setHTML(info.description);
+ 
+-      if (! info.screenshotStr.equals("")) {
+-        String url = hostUrl + TEMPLATES_ROOT_DIRECTORY + info.name + "/" + info.screenshotStr;
+-        image.setUrl(url);
+-      } else {
+-        TemplateWidget.image.setResource(Ode.getImageBundle().appInventorLogo());
++      StringBuilder badgeText = new StringBuilder();
++      appendBadge(badgeText, info.level);
++      if (!info.minutes.equals("")) {
++        appendBadge(badgeText, info.minutes + " min");
++      }
++      appendBadge(badgeText, info.category);
++      if (!info.backend.equals("") && !info.backend.equals("none")) {
++        appendBadge(badgeText, info.backend);
++      }
++      if (!info.monetization.equals("") && !info.monetization.equals("none")) {
++        appendBadge(badgeText, info.monetization);
++      }
++      for (String need : info.requires) {
++        appendBadge(badgeText, "Needs " + need);
++      }
++      for (String tag : info.tags) {
++        appendBadge(badgeText, "#" + tag);
+       }
++      badges.setText(badgeText.toString());
++
++      SafeHtmlBuilder details = new SafeHtmlBuilder();
++      if (info.components.length > 0) {
++        details.appendHtmlConstant("<b>Components used:</b> ");
++        for (int k = 0; k < info.components.length; k++) {
++          if (k > 0) {
++            details.appendEscaped(", ");
++          }
++          details.appendEscaped(info.components[k]);
++        }
++        details.appendHtmlConstant("<br>");
++      }
++      if (info.appTheme.length() > 0) {
++        details.appendHtmlConstant("<b>App theme:</b> ");
++        details.appendEscaped(info.appTheme);
++        details.appendHtmlConstant("<br>");
++      }
++      if (info.license.length() > 0) {
++        details.appendHtmlConstant("<b>License:</b> ");
++        details.appendEscaped(info.license);
++      }
++      detailsHtml.setHTML(details.toSafeHtml().asString());
++
++      themeToggle.setVisible(!info.screenshotDarkStr.equals(""));
++      themeToggle.setText("Dark preview");
++      updateImage();
+       image.setWidth("240px");
+       image.setHeight("400px");
+-
+-      // Display the screenshot if available
+-      if (! info.screenshotStr.equals("")) {
+-        String url = hostUrl + TEMPLATES_ROOT_DIRECTORY + info.name + "/" + info.screenshotStr;
+-        image.setUrl(url);
+-      }
+     }
+   }
+ 
