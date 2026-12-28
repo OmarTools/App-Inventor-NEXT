@@ -9,16 +9,18 @@ templates, and .aia projects. It supports MCP protocol version 2024-11-05.
 from __future__ import annotations
 
 import argparse
+import datetime
 import json
 import os
 import re
+import shutil
 import sys
 import urllib.parse
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "app-inventor-next"
 RUNTIME_REL = Path("components/src/com/google/appinventor/components/runtime")
@@ -910,8 +912,161 @@ TOOLS = [
 ]
 
 
-def call_tool(root: Path | None, name: str, arguments: dict) -> dict:
+WRITE_TOOLS = [
+    {
+        "name": "create_project_from_template",
+        "description": "Create a new project folder from a built-in template inside the output folder. "
+                       "Needs the server flags --allow-write and --output-dir. Never overwrites.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "template": {"type": "string", "description": "Template folder name, e.g. HelloPurr."},
+                "project_name": {
+                    "type": "string",
+                    "description": "New project name: letters, digits, underscore; starts with a letter; max 48 chars.",
+                },
+            },
+            "required": ["template", "project_name"],
+        },
+    },
+]
+
+PROJECT_NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,47}$")
+AUDIT_LOG_NAME = ".mcp-audit.log"
+MAX_TEMPLATE_ENTRIES = 2000
+
+
+def available_tools(write_root: Path | None) -> list[dict]:
+    """Return the tool list. Write tools appear only when write mode is on."""
+    return TOOLS + WRITE_TOOLS if write_root is not None else list(TOOLS)
+
+
+def _append_audit(write_root: Path, entry: dict) -> None:
+    """Append one JSON line to the audit log inside the output folder."""
+    record = {"time": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
+    record.update(entry)
+    try:
+        with (write_root / AUDIT_LOG_NAME).open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record, sort_keys=True) + "\n")
+    except OSError:
+        pass
+
+
+def _set_project_name(properties_file: Path, project_name: str) -> None:
+    """Set or add name= in project.properties."""
+    lines = properties_file.read_text(encoding="utf-8", errors="replace").splitlines()
+    replaced = False
+    out: list[str] = []
+    for line in lines:
+        if line.strip().startswith("name=") and not replaced:
+            out.append("name=" + project_name)
+            replaced = True
+        else:
+            out.append(line)
+    if not replaced:
+        out.append("name=" + project_name)
+    properties_file.write_text("\n".join(out) + "\n", encoding="utf-8")
+
+
+def create_project_from_template(root: Path | None, write_root: Path | None,
+                                 template: str, project_name: str) -> dict:
+    """Extract a built-in template zip into write_root/<project_name> and check the result."""
+    root = _require_root(root)
+    if write_root is None:
+        raise ToolError("Write tools are disabled. Start the server with --allow-write --output-dir <folder>.")
+    write_root = write_root.resolve()
+    audit: dict = {"tool": "create_project_from_template", "template": str(template),
+                   "project": str(project_name), "ok": False}
+    target: Path | None = None
+    created_target = False
+    try:
+        if not PROJECT_NAME_RE.fullmatch(project_name or ""):
+            raise ToolError(
+                "Project name must start with a letter, use only letters, digits, and underscore, and be 1 to 48 chars."
+            )
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", template or ""):
+            raise ToolError("Template name must contain only letters, digits, dash, underscore.")
+        check = validate_template(root, template)
+        if not check["ok"]:
+            raise ToolError("Template failed checks: " + "; ".join(check["issues"]))
+        tdir = root / TEMPLATES_REL / template
+        zip_files = sorted(tdir.glob("*.zip"))
+        if len(zip_files) != 1:
+            raise ToolError(f"Template must have exactly one .zip file, found {len(zip_files)}.")
+        target = (write_root / project_name).resolve()
+        if target.parent != write_root:
+            raise ToolError("Target folder must be directly inside the output folder.")
+        if target.exists():
+            raise ToolError(f"Target already exists: {target}")
+        target.mkdir(parents=True, exist_ok=False)
+        created_target = True
+        audit["target"] = str(target)
+        with zipfile.ZipFile(zip_files[0]) as archive:
+            infos = archive.infolist()
+            issues = _check_aia_entries(archive)
+            if issues:
+                raise ToolError("Template zip has issues: " + "; ".join(issues))
+            if len(infos) > MAX_TEMPLATE_ENTRIES:
+                raise ToolError(f"Template zip has too many entries: {len(infos)}")
+            for info in infos:
+                name = info.filename
+                if name.endswith("/"):
+                    continue
+                dest = (target / name).resolve()
+                try:
+                    dest.relative_to(target)
+                except ValueError as exc:
+                    raise ToolError(f"Unsafe path in template zip: {name}") from exc
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                with archive.open(info) as source, dest.open("wb") as sink:
+                    while True:
+                        chunk = source.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        sink.write(chunk)
+        properties_file = target / "youngandroidproject" / "project.properties"
+        if not properties_file.is_file():
+            raise ToolError("Template zip has no youngandroidproject/project.properties")
+        _set_project_name(properties_file, project_name)
+        result = validate_project_dir(root, str(target))
+        audit["ok"] = bool(result["ok"])
+        if not result["ok"]:
+            audit["error"] = "; ".join(result["issues"])
+        audit["files"] = result["file_count"]
+        return {
+            "created": True,
+            "template": template,
+            "path": result["path"],
+            "ok": result["ok"],
+            "issues": result["issues"],
+            "properties": result["properties"],
+            "screens": result["screens"],
+            "components": result["components"],
+            "unknown_components": result["unknown_components"],
+            "block_count": result["block_count"],
+            "assets": result["assets"],
+            "file_count": result["file_count"],
+            "total_bytes": result["total_bytes"],
+        }
+    except ToolError as exc:
+        audit["error"] = str(exc)
+        if created_target and target is not None and target.is_dir():
+            shutil.rmtree(target, ignore_errors=True)
+        raise
+    finally:
+        if "target" not in audit:
+            audit["target"] = str((write_root / str(project_name)).resolve())
+        _append_audit(write_root, audit)
+
+
+def call_tool(root: Path | None, name: str, arguments: dict,
+              write_root: Path | None = None) -> dict:
     args = arguments or {}
+    if name == "create_project_from_template":
+        if write_root is None:
+            raise ToolError("Write tools are disabled. Start the server with --allow-write --output-dir <folder>.")
+        return create_project_from_template(root, write_root, args.get("template", ""),
+                                            args.get("project_name", ""))
     if name == "list_components":
         return list_components(root, args.get("query"), args.get("category"), int(args.get("limit", 200)))
     if name == "get_component_docs":
@@ -933,13 +1088,17 @@ def call_tool(root: Path | None, name: str, arguments: dict) -> dict:
     raise ToolError(f"Unknown tool: {name}")
 
 
-def handle_message(root: Path | None, message: dict) -> dict | None:
+def handle_message(root: Path | None, message: dict,
+                   write_root: Path | None = None) -> dict | None:
     """Handle one JSON-RPC message. Return a response, or None for notifications."""
     method = message.get("method")
     msg_id = message.get("id")
     is_notification = msg_id is None
     params = message.get("params") or {}
     if method == "initialize":
+        instructions = "Read-only tools and resources for App Inventor-NEXT components, blocks, extensions, templates, docs, .aia files, and project folders."
+        if write_root is not None:
+            instructions += " Write mode is on: create_project_from_template writes only inside the output folder and logs each call."
         result = {
             "protocolVersion": PROTOCOL_VERSION,
             "capabilities": {
@@ -947,12 +1106,12 @@ def handle_message(root: Path | None, message: dict) -> dict | None:
                 "resources": {"subscribe": False, "listChanged": False},
             },
             "serverInfo": {"name": SERVER_NAME, "version": VERSION},
-            "instructions": "Read-only tools and resources for App Inventor-NEXT components, blocks, extensions, templates, docs, .aia files, and project folders.",
+            "instructions": instructions,
         }
     elif method == "ping":
         result = {}
     elif method == "tools/list":
-        result = {"tools": TOOLS}
+        result = {"tools": available_tools(write_root)}
     elif method == "resources/list":
         result = list_resources(root)
     elif method == "resources/templates/list":
@@ -970,7 +1129,7 @@ def handle_message(root: Path | None, message: dict) -> dict | None:
         tool_name = params.get("name", "")
         arguments = params.get("arguments") or {}
         try:
-            output = call_tool(root, tool_name, arguments)
+            output = call_tool(root, tool_name, arguments, write_root)
             result = {
                 "content": [{"type": "text", "text": json.dumps(output, indent=2)}],
                 "isError": False,
@@ -989,7 +1148,7 @@ def handle_message(root: Path | None, message: dict) -> dict | None:
     return {"jsonrpc": "2.0", "id": msg_id, "result": result}
 
 
-def serve(root: Path | None) -> None:
+def serve(root: Path | None, write_root: Path | None = None) -> None:
     for raw_line in sys.stdin:
         line = raw_line.strip()
         if not line:
@@ -1004,7 +1163,7 @@ def serve(root: Path | None) -> None:
             continue
         if not isinstance(message, dict):
             continue
-        response = handle_message(root, message)
+        response = handle_message(root, message, write_root)
         if response is not None:
             sys.stdout.write(json.dumps(response) + "\n")
             sys.stdout.flush()
@@ -1016,10 +1175,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--check-templates", action="store_true",
                         help="Validate all built-in templates and exit")
     parser.add_argument("--version", action="store_true", help="Print the version and exit")
+    parser.add_argument("--allow-write", action="store_true",
+                        help="Enable write tools. Needs --output-dir. Off by default.")
+    parser.add_argument("--output-dir",
+                        help="Only folder where write tools may create files. Needs --allow-write.")
     args = parser.parse_args(argv)
     if args.version:
         print(VERSION)
         return 0
+    if args.allow_write and not args.output_dir:
+        print("--allow-write needs --output-dir.", file=sys.stderr)
+        return 2
+    if args.output_dir and not args.allow_write:
+        print("--output-dir needs --allow-write.", file=sys.stderr)
+        return 2
     root = find_root(args.root)
     if args.check_templates:
         if root is None:
@@ -1031,7 +1200,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.root and root is None:
         print(f"Not an App Inventor source root: {args.root}", file=sys.stderr)
         return 2
-    serve(root)
+    write_root: Path | None = None
+    if args.allow_write:
+        write_root = Path(args.output_dir).expanduser().resolve()
+        if not write_root.is_dir():
+            print(f"Output folder not found: {write_root}", file=sys.stderr)
+            return 2
+    serve(root, write_root)
     return 0
 
 

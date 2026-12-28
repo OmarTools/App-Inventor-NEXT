@@ -16,8 +16,9 @@ instead of guessing:
 - `.aix` extension files, their components, and Android permissions
 - `.aia` project files, unpacked project folders, and project properties
 
-The server is read-only. It does not change projects, start builds, or call
-the server. Write tools can be added later behind clear limits.
+By default the server is read-only. It does not change projects, start
+builds, or call the server. One write tool exists, and it is off until you
+turn on write mode (see below).
 
 ## Run
 
@@ -55,6 +56,33 @@ Example client setup (adjust paths):
 | `list_extensions` | optional `directory`, `query`, `limit` | Find `.aix` files in the source tree. Show components, versions, member counts, permissions, and file issues. |
 | `validate_project_dir` | `path` | Check an unpacked project folder: properties, screens, blocks, assets, and component types. |
 | `inspect_aia` | `path` | Check an exported `.aia` file, list its components, and count blocks. |
+
+## Write mode (off by default)
+
+Write mode adds `create_project_from_template`. It copies one built-in
+template into a new project folder inside one output folder that you choose:
+
+```bash
+python mcp/appinventor_mcp.py --root "C:/path/to/appinventor" \
+  --allow-write --output-dir "C:/Users/me/AppInventorProjects"
+```
+
+| Tool | Input | Use |
+|---|---|---|
+| `create_project_from_template` | `template`, `project_name` | Make a new project folder from a template. Never overwrites. |
+
+Safety rules:
+
+- Without both flags, the tool is not listed and calls fail.
+- Files go only into `<output-dir>/<project_name>`. Folder names use letters,
+  digits, and underscore, and must start with a letter (max 48 chars).
+- The template must pass `validate_template` first. Zip entries are checked for
+  unsafe paths and size limits before and during extraction.
+- If the call fails, the new folder is removed. Existing folders are never touched.
+- `name=` in `youngandroidproject/project.properties` is set to the new name.
+- Each call appends one JSON line to `<output-dir>/.mcp-audit.log` (time, tool,
+  template, project, target, ok, error, file count).
+- The result includes the same checks as `validate_project_dir`.
 
 ## Resources
 

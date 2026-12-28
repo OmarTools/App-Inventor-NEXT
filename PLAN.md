@@ -451,8 +451,9 @@ All items come from reading source and listing bundled jars. No build or test wa
 - [x] Implemented v0.1 in `mcp/appinventor_mcp.py`: Python standard library only, MCP over stdio, protocol version 2024-11-05. Tools: `list_components`, `get_component_docs` (includes inherited members), `search_blocks`, `list_templates`, `validate_template`, `inspect_aia`. CLI option `--check-templates` for CI.
 - [x] Tests in `mcp/test_appinventor_mcp.py` (6 tests) pass. Real-source runs: all 12 built-in templates pass checks; component, docs, and block lookups work.
 - [x] P2 MCP tools done: docs search over `docs/markdown` (v0.2), `list_extensions`, and project directory check (v0.3).
-- [ ] P2 MCP tools still open: template-based project creation and build submission through the buildserver API.
-- [ ] Safety for write tools: opt-in flag, path sandbox inside one project folder, no secrets in output, audit log.
+- [x] P2 MCP tool done: template-based project creation with opt-in write mode (v0.5, see section 48).
+- [x] Safety for write tools done for the one write tool: opt-in flag, path sandbox inside one output folder, no secrets in output, audit log.
+- [ ] P2 MCP tools still open: build submission through the buildserver API (needs a running build server and auth setup).
 
 ### 32. License and trademark check
 - [x] Root `LICENSE` is Apache License 2.0. It allows modification, redistribution, and commercial use. We must keep the license and copyright notices, add a NOTICE, mark changed files, and keep third-party licenses. See `docs/LICENSE-REVIEW.md`.
@@ -511,7 +512,8 @@ Patch: `patches/0003-open-redirect-fix.patch` (applies cleanly on top of batch 2
 - [x] Tests: 8 tests pass, including an optional real-source test (`APP_INVENTOR_ROOT`): all 12 templates pass, docs search works, and `HelloPurr.zip` returns components `[Button, Form, Sound]` with 4 blocks.
 - [x] Next MCP ideas done in v0.3: project directory check and extension listing (see section 46).
 - [x] MCP resources for component docs, templates, and docs done in v0.4 (see section 47).
-- [ ] MCP ideas still open: optional write tools with limits.
+- [x] Optional write tool with limits done in v0.5: `create_project_from_template` (see section 48).
+- [ ] MCP ideas still open: build submission through the buildserver API, more write tools with the same safety rules.
 
 ### 39. Implementation batch 4 (done in local source tree; saved as a patch)
 Patch: `patches/0004-build-receive-and-token-hardening.patch` (applies cleanly on top of batch 3 with `git apply --check`).
@@ -587,6 +589,16 @@ Patch: `patches/0010-manifest-allowbackup-and-escape.patch` (applies cleanly on 
 - [x] `VERSION = "0.4.0"`. `mcp/README.md` has a new Resources section.
 - [x] Tests: 11 tests pass with real source. Real source resource list: 107 components, 12 templates, 61 docs. The stdio test checks `resources/list`, `resources/read` (good and missing), and that unknown methods still return `-32601`.
 - [x] Not run: a real MCP client UI. Only the stdio JSON-RPC tests were run.
+
+### 48. MCP server v0.5: template-based project creation with write mode (done and pushed)
+- [x] New CLI flags `--allow-write` and `--output-dir PATH`. Both are needed. If one is missing, the server exits with code 2. Without these flags, the server stays read-only.
+- [x] New write tool `create_project_from_template(template, project_name)`. It is listed in `tools/list` only in write mode. Calls in read-only mode fail with a clear error.
+- [x] Flow: check `project_name` (starts with a letter, letters/digits/underscore, max 48 chars), check template name, run `validate_template` (must pass), find the single template `.zip`, resolve target as `<output-dir>/<project_name>` (must be directly inside the output folder and must not exist), extract with unsafe-path and entry-count checks (max 2000 entries, 200 MB total), set `name=` in `youngandroidproject/project.properties`, then run `validate_project_dir` on the new folder.
+- [x] Failure cleanup: if the call fails after creating the folder, the new folder is removed. Existing folders are never removed or overwritten.
+- [x] Audit log: every call appends one JSON line to `<output-dir>/.mcp-audit.log` with UTC time, tool, template, project, target, ok, error, and file count. No secrets are logged.
+- [x] `VERSION = "0.5.0"`. `mcp/README.md` has a new Write mode section.
+- [x] Tests: 14 tests pass with real source. New tests cover: read-only default (tool hidden, call fails, flag checks exit 2), good creation (files, `name=` update, validation result, audit line), no overwrite, bad names, bad/unsafe templates (`Bad`, `Evil` with `../evil.txt`, `../Good`, missing), no file escapes the output folder, failed calls logged with `ok=false`, and a full stdio session in write mode.
+- [ ] Not done: build submission through the buildserver API. Not run: a real MCP client UI.
 
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).

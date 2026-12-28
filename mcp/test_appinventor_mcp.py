@@ -100,6 +100,19 @@ class McpServerTests(unittest.TestCase):
         }), encoding="utf-8")
         (bad / "thumbnail.png").write_bytes(b"png")
         (bad / "Bad.zip").write_bytes(b"not a zip")
+        evil = cls.root / mcp.TEMPLATES_REL / "Evil"
+        evil.mkdir(parents=True)
+        (evil / "Evil.json").write_text(json.dumps({
+            "name": "Evil", "subtitle": "Unsafe zip",
+            "description": "Has a path outside the project", "screenshot": "screenshot.png",
+            "thumbnail": "thumbnail.png",
+        }), encoding="utf-8")
+        (evil / "screenshot.png").write_bytes(b"png")
+        (evil / "thumbnail.png").write_bytes(b"png")
+        with zipfile.ZipFile(evil / "Evil.zip", "w") as archive:
+            archive.writestr("youngandroidproject/project.properties",
+                             "main=appinventor.ai_test.Screen1\n")
+            archive.writestr("../evil.txt", "x")
         docs_dir = cls.root / mcp.DOCS_REL / "pages"
         docs_dir.mkdir(parents=True)
         (docs_dir / "buttons.md").write_text(
@@ -298,6 +311,110 @@ class McpServerTests(unittest.TestCase):
                     "appinventor://components/missing"):
             with self.assertRaises(mcp.ToolError, msg=bad):
                 mcp.read_resource(self.root, bad)
+
+    def test_write_tools_disabled_by_default(self) -> None:
+        names = [t["name"] for t in mcp.available_tools(None)]
+        self.assertNotIn("create_project_from_template", names)
+        response = mcp.handle_message(self.root, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+        self.assertNotIn("create_project_from_template",
+                         [t["name"] for t in response["result"]["tools"]])
+        with self.assertRaises(mcp.ToolError):
+            mcp.call_tool(self.root, "create_project_from_template",
+                          {"template": "Good", "project_name": "Demo"})
+        script = str(HERE / "appinventor_mcp.py")
+        no_dir = subprocess.run([sys.executable, script, "--allow-write"],
+                                capture_output=True, text=True, timeout=30)
+        self.assertEqual(no_dir.returncode, 2)
+        self.assertIn("--output-dir", no_dir.stderr)
+        with tempfile.TemporaryDirectory() as tmp:
+            no_flag = subprocess.run(
+                [sys.executable, script, "--output-dir", tmp],
+                capture_output=True, text=True, timeout=30)
+            self.assertEqual(no_flag.returncode, 2)
+            self.assertIn("--allow-write", no_flag.stderr)
+
+    def test_create_project_from_template(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            write_root = Path(tmp) / "out"
+            write_root.mkdir()
+            names = [t["name"] for t in mcp.available_tools(write_root)]
+            self.assertIn("create_project_from_template", names)
+            result = mcp.create_project_from_template(self.root, write_root, "Good", "DemoApp")
+            self.assertTrue(result["created"])
+            self.assertTrue(result["ok"], result["issues"])
+            self.assertEqual(result["template"], "Good")
+            target = write_root / "DemoApp"
+            self.assertEqual(result["path"], str(target.resolve()))
+            props = (target / "youngandroidproject" / "project.properties").read_text(encoding="utf-8")
+            self.assertIn("name=DemoApp", props)
+            self.assertIn("main=appinventor.ai_test.Screen1", props)
+            self.assertTrue((target / "src" / "appinventor" / "ai_test" / "Screen1.scm").is_file())
+            self.assertTrue((target / "assets" / "hello.txt").is_file())
+            self.assertEqual(result["components"], ["Button", "Form", "Sound"])
+            audit_lines = (write_root / ".mcp-audit.log").read_text(encoding="utf-8").strip().splitlines()
+            self.assertEqual(len(audit_lines), 1)
+            entry = json.loads(audit_lines[0])
+            self.assertEqual(entry["tool"], "create_project_from_template")
+            self.assertEqual(entry["template"], "Good")
+            self.assertEqual(entry["project"], "DemoApp")
+            self.assertTrue(entry["ok"])
+            self.assertIn("time", entry)
+            with self.assertRaises(mcp.ToolError):
+                mcp.create_project_from_template(self.root, write_root, "Good", "DemoApp")
+            self.assertTrue((target / "youngandroidproject" / "project.properties").is_file())
+            for bad_name in ("../escape", "a/b", "", "_x", "1abc", "x" * 60):
+                with self.assertRaises(mcp.ToolError, msg=bad_name):
+                    mcp.create_project_from_template(self.root, write_root, "Good", bad_name)
+            for bad_tpl in ("Bad", "Evil", "../Good", "Missing"):
+                with self.assertRaises(mcp.ToolError, msg=bad_tpl):
+                    mcp.create_project_from_template(self.root, write_root, bad_tpl, "Other")
+            self.assertFalse((write_root / "Other").exists())
+            self.assertFalse((write_root / "evil.txt").exists())
+            self.assertFalse((write_root / "DemoApp" / "evil.txt").exists())
+            audit_lines = (write_root / ".mcp-audit.log").read_text(encoding="utf-8").strip().splitlines()
+            self.assertGreater(len(audit_lines), 1)
+            for line in audit_lines[1:]:
+                json_entry = json.loads(line)
+                self.assertFalse(json_entry["ok"])
+                self.assertTrue(json_entry.get("error"))
+
+    def test_stdio_write_mode(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "out"
+            out.mkdir()
+            script = str(HERE / "appinventor_mcp.py")
+            proc = subprocess.run(
+                [sys.executable, script, "--root", str(self.root),
+                 "--allow-write", "--output-dir", str(out)],
+                input="\n".join([
+                    json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                                "params": {"protocolVersion": mcp.PROTOCOL_VERSION}}),
+                    json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
+                    json.dumps({"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                                "params": {"name": "create_project_from_template",
+                                           "arguments": {"template": "Good", "project_name": "StdioApp"}}}),
+                    json.dumps({"jsonrpc": "2.0", "id": 4, "method": "tools/call",
+                                "params": {"name": "create_project_from_template",
+                                           "arguments": {"template": "Good", "project_name": "../bad"}}}),
+                ]) + "\n",
+                capture_output=True, text=True, timeout=30,
+                env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            responses = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
+            self.assertEqual([r["id"] for r in responses], [1, 2, 3, 4])
+            self.assertIn("Write mode is on", responses[0]["result"]["instructions"])
+            tool_names = [t["name"] for t in responses[1]["result"]["tools"]]
+            self.assertIn("create_project_from_template", tool_names)
+            created = json.loads(responses[2]["result"]["content"][0]["text"])
+            self.assertTrue(created["created"])
+            self.assertTrue(created["ok"], created["issues"])
+            self.assertTrue((out / "StdioApp" / "youngandroidproject" / "project.properties").is_file())
+            self.assertIn("name=StdioApp", (out / "StdioApp" / "youngandroidproject" / "project.properties")
+                          .read_text(encoding="utf-8"))
+            self.assertTrue(responses[3]["result"]["isError"])
+            self.assertFalse((Path(tmp) / "bad").exists())
+            self.assertTrue((out / ".mcp-audit.log").is_file())
 
     @unittest.skipUnless(os.environ.get("APP_INVENTOR_ROOT"), "needs APP_INVENTOR_ROOT")
     def test_real_source(self) -> None:
