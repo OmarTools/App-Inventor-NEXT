@@ -40,7 +40,7 @@ Project size: 1,408 Java files, 288 Swift files (242 iOS component sources), 30 
 
 ### 3. Dead or deprecated code and dependencies
 - [ ] `components/runtime/FusiontablesControl.java`: dead since Google shut down Fusion Tables (2019). ~937 lines.
-- [ ] `components/runtime/MediaStore.java`: default http endpoint + deprecated `DefaultHttpClient`.
+- [x] `components/runtime/MediaStore.java`: default http endpoint + deprecated `DefaultHttpClient`. Patch 20 (section 58) switches the default to HTTPS and replaces Apache HttpClient with `HttpURLConnection`.
 - [ ] `components/runtime/Twitter.java`: twitter4j 3.0.5, old API.
 - [x] `HttpUtil.java`, `CloudDB.java`, `AppinvSslSocketFactory.java`: hard-coded root certs (Comodo/MIT/ISRG/DST) in custom KeyStore. Patch 19 (section 57) removes the two expired AddTrust/Comodo certs from `HttpUtil` and `AppinvSslSocketFactory`; ISRG Root X1 and the MIT CA stay.
 - [ ] `components/tests/.../ChartData2DTest.java` lines 714-718: disabled test (CloudDB mock issue).

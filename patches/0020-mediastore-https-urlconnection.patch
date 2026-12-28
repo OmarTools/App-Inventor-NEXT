@@ -1,0 +1,256 @@
+--- a/appinventor/components/src/com/google/appinventor/components/runtime/MediaStore.java
++++ b/appinventor/components/src/com/google/appinventor/components/runtime/MediaStore.java
+@@ -14,30 +14,24 @@
+ import com.google.appinventor.components.annotations.SimpleFunction;
+ import com.google.appinventor.components.annotations.SimpleObject;
+ import com.google.appinventor.components.annotations.SimpleProperty;
+-import com.google.appinventor.components.annotations.UsesLibraries;
+ import com.google.appinventor.components.annotations.UsesPermissions;
+ import com.google.appinventor.components.common.ComponentCategory;
+ import com.google.appinventor.components.common.PropertyTypeConstants;
+ import com.google.appinventor.components.common.YaVersion;
+ import com.google.appinventor.components.runtime.util.AsyncCallbackPair;
+ 
+-import org.apache.http.HttpEntity;
+-import org.apache.http.HttpResponse;
+-import org.apache.http.client.HttpClient;
+-import org.apache.http.client.methods.HttpPost;
+-import org.apache.http.entity.mime.HttpMultipartMode;
+-import org.apache.http.entity.mime.MultipartEntityBuilder;
+-import org.apache.http.entity.mime.content.FileBody;
+-import org.apache.http.impl.client.DefaultHttpClient;
+-import org.apache.http.util.EntityUtils;
+-
+ import java.io.BufferedReader;
+ import java.io.File;
++import java.io.FileInputStream;
+ import java.io.FileNotFoundException;
++import java.io.IOException;
++import java.io.InputStream;
+ import java.io.InputStreamReader;
++import java.io.OutputStream;
+ 
+ import java.net.HttpURLConnection;
+ import java.net.URL;
++import java.net.URLConnection;
+ 
+ // When the component is installed in App Inventor, the Javadoc
+ // comments will become included in the automatically-generated system
+@@ -46,7 +40,7 @@
+ /**
+  * The MediaStore component communicates with a web service to store media objects. This component
+  * has a single method that stores a media object in the services blob store, and returns a pointer
+- * to the object via a url. The accompanying Web service is at (http://ai-mediaservice.appspot.com).
++ * to the object via a url. The accompanying Web service is at (https://ai-mediaservice.appspot.com).
+  *
+  * This component is currently in development, and more functionality will be added.
+  *
+@@ -68,7 +62,6 @@
+     iconName = "images/mediastore.png")
+ @SimpleObject
+ @UsesPermissions(permissionNames = "android.permission.INTERNET")
+-@UsesLibraries("httpmime.jar")
+ public final class MediaStore extends AndroidNonvisibleComponent implements Component {
+   protected final ComponentContainer componentContainer;
+   private static final String LOG_TAG_COMPONENT = "MediaStore: ";
+@@ -84,7 +77,7 @@
+     super(container.$form());
+     componentContainer = container;
+     androidUIHandler = new Handler();
+-    serviceURL = "http://ai-mediaservice.appspot.com";
++    serviceURL = "https://ai-mediaservice.appspot.com";
+   }
+ 
+   /**
+@@ -100,7 +93,7 @@
+    * The default value is the App Inventor MediaStore service running on App Engine.
+    */
+   @DesignerProperty(editorType = PropertyTypeConstants.PROPERTY_TYPE_STRING,
+-      defaultValue = "http://ai-mediaservice.appspot.com")
++      defaultValue = "https://ai-mediaservice.appspot.com")
+   @SimpleProperty
+   public void ServiceURL(String url) {
+     serviceURL = url;
+@@ -112,7 +105,7 @@
+    * @param mediafile The value to store.
+    */
+   @SimpleFunction
+-  public void PostMedia(String mediafile) throws FileNotFoundException{
++  public void PostMedia(String mediafile) throws FileNotFoundException {
+     AsyncCallbackPair<String> myCallback = new AsyncCallbackPair<String>() {
+       public void onSuccess(final String response) {
+         androidUIHandler.post(new Runnable() {
+@@ -131,69 +124,121 @@
+     };
+ 
+     try {
+-      HttpClient client = new DefaultHttpClient();
+-
+-      MultipartEntityBuilder entityBuilder = MultipartEntityBuilder.create();
+-      entityBuilder.setMode(HttpMultipartMode.BROWSER_COMPATIBLE);
+-
++      String newMediaPath = mediafile;
+       String[] pathtokens = mediafile.split("/");
+-      String newMediaPath;
+-
+-      if (pathtokens[0].equals("file:")) {
++      if (pathtokens.length > 0 && pathtokens[0].equals("file:")) {
+         newMediaPath = new java.io.File(new URL(mediafile).toURI()).getAbsolutePath();
+-      } else {
+-        newMediaPath = mediafile;
+       }
+-
+       File media = new File(newMediaPath);
+-      entityBuilder.addPart("file", new FileBody(media));
+-
+-      HttpEntity entity = entityBuilder.build();
++      if (!media.isFile()) {
++        throw new FileNotFoundException("Media file not found: " + mediafile);
++      }
+ 
+       String uploadURL = getUploadUrl();
+-      HttpPost post = new HttpPost(uploadURL);
+-      post.setEntity(entity);
+-      HttpResponse response = client.execute(post);
+-
+-      HttpEntity httpEntity = response.getEntity();
+-      String result = EntityUtils.toString(httpEntity);
+-      myCallback.onSuccess(result);
++      String boundary = "----AppInventorBoundary" + System.currentTimeMillis();
++      String contentType = URLConnection.guessContentTypeFromName(media.getName());
++      if (contentType == null) {
++        contentType = "application/octet-stream";
++      }
++      String fileName = media.getName().replace("\"", "_");
++      byte[] prefix = ("--" + boundary + "\r\n"
++          + "Content-Disposition: form-data; name=\"file\"; filename=\"" + fileName + "\"\r\n"
++          + "Content-Type: " + contentType + "\r\n\r\n").getBytes("UTF-8");
++      byte[] suffix = ("\r\n--" + boundary + "--\r\n").getBytes("UTF-8");
++
++      HttpURLConnection con = (HttpURLConnection) new URL(uploadURL).openConnection();
++      con.setRequestMethod("POST");
++      con.setDoOutput(true);
++      con.setConnectTimeout(30000);
++      con.setReadTimeout(60000);
++      con.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
++      con.setRequestProperty("User-Agent", "AppInventor");
++      con.setChunkedStreamingMode(8192);
++
++      OutputStream out = con.getOutputStream();
++      try {
++        out.write(prefix);
++        InputStream in = new FileInputStream(media);
++        try {
++          byte[] buffer = new byte[8192];
++          int n;
++          while ((n = in.read(buffer)) != -1) {
++            out.write(buffer, 0, n);
++          }
++        } finally {
++          in.close();
++        }
++        out.write(suffix);
++        out.flush();
++      } finally {
++        out.close();
++      }
++
++      int responseCode = con.getResponseCode();
++      InputStream responseStream = responseCode >= 400
++          ? con.getErrorStream() : con.getInputStream();
++      String result = readStream(responseStream);
++      con.disconnect();
++
++      if (responseCode >= 200 && responseCode < 300) {
++        myCallback.onSuccess(result);
++      } else {
++        myCallback.onFailure("HTTP " + responseCode + ": " + result);
++      }
+     } catch (Exception e) {
+       e.printStackTrace();
+       myCallback.onFailure(e.getMessage());
+     }
+   }
+ 
+-  private String getUploadUrl() {
++  private static String readStream(InputStream in) throws IOException {
++    if (in == null) {
++      return "";
++    }
+     try {
+-      String url = serviceURL;
+-      URL obj = new URL(url);
+-
+-      HttpURLConnection con = (HttpURLConnection) obj.openConnection();
+-
+-      // optional default is GET
+-      con.setRequestMethod("GET");
+-
+-      // add request header
+-      String USER_AGENT = "AppInventor";
+-      con.setRequestProperty("User-Agent", USER_AGENT);
+-      con.setRequestProperty("Content-Type", "text/plain; charset=utf-8");
+-
+-      // get and build upload URL from response
+-      BufferedReader in = new BufferedReader(new InputStreamReader(con.getInputStream()));
++      BufferedReader reader = new BufferedReader(new InputStreamReader(in, "UTF-8"));
+       StringBuilder response = new StringBuilder();
+       String inputLine;
+-      while ((inputLine = in.readLine()) != null) {
++      while ((inputLine = reader.readLine()) != null) {
+         response.append(inputLine);
+       }
++      return response.toString();
++    } finally {
+       in.close();
++    }
++  }
+ 
+-      // return upload URL
+-      return response.toString();
++  private String getUploadUrl() throws IOException {
++    try {
++      URL obj = new URL(serviceURL);
++      String protocol = obj.getProtocol();
++      if (!"http".equals(protocol) && !"https".equals(protocol)) {
++        throw new IOException("Unsupported MediaStore service URL scheme: " + protocol);
++      }
++      HttpURLConnection con = (HttpURLConnection) obj.openConnection();
++      con.setConnectTimeout(30000);
++      con.setReadTimeout(60000);
++      con.setRequestMethod("GET");
++      con.setRequestProperty("User-Agent", "AppInventor");
++      con.setRequestProperty("Content-Type", "text/plain; charset=utf-8");
++
++      int code = con.getResponseCode();
++      InputStream stream = code >= 400 ? con.getErrorStream() : con.getInputStream();
++      String response = readStream(stream);
++      con.disconnect();
++      if (code < 200 || code >= 300) {
++        throw new IOException("MediaStore service returned HTTP " + code + ": " + response);
++      }
++      response = response.trim();
++      if (response.isEmpty()) {
++        throw new IOException("MediaStore service returned an empty upload URL");
++      }
++      return response;
++    } catch (IOException e) {
++      throw e;
+     } catch (Exception e) {
+-      e.printStackTrace();
++      throw new IOException(e.getMessage(), e);
+     }
+-    return "";
+   }
+ 
+   /**
+--- a/appinventor/components/build.xml
++++ b/appinventor/components/build.xml
+@@ -139,7 +139,6 @@
+     <copy toFile="${public.deps.dir}/acra-4.4.0.jar" file="${lib.dir}/acra/acra-4.4.0.jar" />
+     <copy toFile="${public.deps.dir}/twitter4j.jar" file="${lib.dir}/twitter/twitter4j-core-3.0.5.jar" />
+     <copy toFile="${public.deps.dir}/twitter4jmedia.jar" file="${lib.dir}/twitter/twitter4j-media-support-3.0.5.jar" />
+-    <copy toFile="${public.deps.dir}/httpmime.jar" file="${lib.dir}/apache-http/httpmime-4.3.4.jar" />
+     <copy toFile="${public.deps.dir}/fusiontables.jar" file="${lib.dir}/fusiontables/fusiontables.jar" />
+     <copy toFile="${public.deps.dir}/firebase.jar" file="${lib.dir}/firebase/firebase-client-android-2.5.0.jar" />
+     <!-- Google Sheets Component -->
