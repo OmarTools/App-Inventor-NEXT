@@ -1,0 +1,110 @@
+diff --git a/appinventor/appengine/war/templates/DIYBookClub/DIYBookClub.json b/appinventor/appengine/war/templates/DIYBookClub/DIYBookClub.json
+index 48d2a54..b25fe77 100644
+--- a/appinventor/appengine/war/templates/DIYBookClub/DIYBookClub.json
++++ b/appinventor/appengine/war/templates/DIYBookClub/DIYBookClub.json
+@@ -1 +1 @@
+-{"name": "DIYBookClub", "subtitle": "Wire and share book reviews with friends.", "description": "Create an app that lets you and your friends write and share reviews of your favorite books. Inspired by YR Media's <a href='https://yr.media/tech/young-people-are-now-using-youtube-for-audiobooks/' target='_blank'>story</a> about audiobooks on Youtube.", "screenshot": "screenshot.png", "thumbnail":"thumbnail.png"}
++{"name": "DIYBookClub", "subtitle": "Wire and share book reviews with friends.", "description": "Create an app that lets you and your friends write and share reviews of your favorite books. Inspired by YR Media's <a href='https://yr.media/tech/young-people-are-now-using-youtube-for-audiobooks/' target='_blank'>story</a> about audiobooks on Youtube.", "screenshot": "screenshot.png", "thumbnail": "thumbnail.png", "version": "1.0.0", "updated": "2026-12-28", "languages": ["en"], "monetization": "none", "appTheme": "light", "level": "Beginner", "category": "Reading", "minutes": 30, "tags": ["books", "reviews"]}
+diff --git a/appinventor/appengine/war/templates/DontGetFaked/DontGetFaked.json b/appinventor/appengine/war/templates/DontGetFaked/DontGetFaked.json
+index d8326f9..c613ee1 100644
+--- a/appinventor/appengine/war/templates/DontGetFaked/DontGetFaked.json
++++ b/appinventor/appengine/war/templates/DontGetFaked/DontGetFaked.json
+@@ -1 +1 @@
+-{"name": "DontGetFaked", "subtitle": "Quiz app to detect if a story is fake or not.", "description": "Create a quiz app that can test a user's ability to detect if a story is fake or not. Inspired by YR Media <a href='https://yri.youthradio.org/dontgetfaked/' target='_blank'>video and online quiz</a>.", "screenshot": "screenshot.png", "thumbnail":"thumbnail.png"}
++{"name": "DontGetFaked", "subtitle": "Quiz app to detect if a story is fake or not.", "description": "Create a quiz app that can test a user's ability to detect if a story is fake or not. Inspired by YR Media <a href='https://yri.youthradio.org/dontgetfaked/' target='_blank'>video and online quiz</a>.", "screenshot": "screenshot.png", "thumbnail": "thumbnail.png", "version": "1.0.0", "updated": "2026-12-28", "languages": ["en"], "monetization": "none", "appTheme": "light", "level": "Intermediate", "category": "Media literacy", "minutes": 40, "tags": ["quiz", "news"], "components": ["Button", "HorizontalArrangement", "Label", "ListPicker", "Notifier"]}
+diff --git a/appinventor/appengine/war/templates/HelloCodi/HelloCodi.json b/appinventor/appengine/war/templates/HelloCodi/HelloCodi.json
+index 6b9ce34..d22d1e3 100644
+--- a/appinventor/appengine/war/templates/HelloCodi/HelloCodi.json
++++ b/appinventor/appengine/war/templates/HelloCodi/HelloCodi.json
+@@ -1 +1 @@
+-{"name": "HelloCodi", "subtitle": "A buzzing bee app", "description": "Tap Codi the bee and hear it buzz. Our recommended first app to learn the basics of App Inventor.", "screenshot": "screenshot.png", "thumbnail":"thumbnail.png"}
++{"name": "HelloCodi", "subtitle": "A buzzing bee app", "description": "Tap Codi the bee and hear it buzz. Our recommended first app to learn the basics of App Inventor.", "screenshot": "screenshot.png", "thumbnail": "thumbnail.png", "version": "1.0.0", "updated": "2026-12-28", "languages": ["en"], "monetization": "none", "appTheme": "light", "level": "Beginner", "category": "Getting started", "minutes": 15, "tags": ["first app", "button", "sound"]}
+diff --git a/appinventor/appengine/war/templates/HelloPurr/HelloPurr.json b/appinventor/appengine/war/templates/HelloPurr/HelloPurr.json
+index c390189..3d9357f 100644
+--- a/appinventor/appengine/war/templates/HelloPurr/HelloPurr.json
++++ b/appinventor/appengine/war/templates/HelloPurr/HelloPurr.json
+@@ -1 +1 @@
+-{"name": "HelloPurr", "subtitle": "A purring kitty app", "description": "<p>This is App Inventor's version of the HelloWorld app. For more information see the <a href='http://appinventor.mit.edu/explore/content/hellopurr.html' target='_blank'>HelloPurr tutorial</a>.", "screenshot": "screenshot.png", "thumbnail":"thumbnail.png"}
+\ No newline at end of file
++{"name": "HelloPurr", "subtitle": "A purring kitty app", "description": "<p>This is App Inventor's version of the HelloWorld app. For more information see the <a href='http://appinventor.mit.edu/explore/content/hellopurr.html' target='_blank'>HelloPurr tutorial</a>.", "screenshot": "screenshot.png", "thumbnail": "thumbnail.png", "version": "1.0.0", "updated": "2026-12-28", "languages": ["en"], "monetization": "none", "appTheme": "light", "level": "Beginner", "category": "Getting started", "minutes": 15, "tags": ["first app", "button", "sound"], "components": ["Button", "Sound"], "variant": "Complete"}
+diff --git a/appinventor/appengine/war/templates/HelloPurrStarter/HelloPurrStarter.json b/appinventor/appengine/war/templates/HelloPurrStarter/HelloPurrStarter.json
+index 3bec2af..22a24ed 100644
+--- a/appinventor/appengine/war/templates/HelloPurrStarter/HelloPurrStarter.json
++++ b/appinventor/appengine/war/templates/HelloPurrStarter/HelloPurrStarter.json
+@@ -1 +1 @@
+-{"name": "HelloPurrStarter", "subtitle": "A purring kitty app", "description": "<p>This is a starter file for the Hello Purr project where cat image and sound are already uploaded.", "screenshot": "../HelloPurr/screenshot.png", "thumbnail":"../HelloPurr/thumbnail.png"}
++{"name": "HelloPurrStarter", "subtitle": "A purring kitty app", "description": "<p>This is a starter file for the Hello Purr project where cat image and sound are already uploaded.", "screenshot": "../HelloPurr/screenshot.png", "thumbnail": "../HelloPurr/thumbnail.png", "version": "1.0.0", "updated": "2026-12-28", "languages": ["en"], "monetization": "none", "appTheme": "light", "level": "Beginner", "category": "Getting started", "minutes": 15, "tags": ["first app", "button", "sound"], "variant": "Starter"}
+diff --git a/appinventor/appengine/war/templates/MapTheMovement/MapTheMovement.json b/appinventor/appengine/war/templates/MapTheMovement/MapTheMovement.json
+index 881db5b..e5042c9 100644
+--- a/appinventor/appengine/war/templates/MapTheMovement/MapTheMovement.json
++++ b/appinventor/appengine/war/templates/MapTheMovement/MapTheMovement.json
+@@ -1 +1 @@
+-{"name": "MapTheMovement", "subtitle": "Search for Twitter hashtags by location using a map.", "description": "You're challenged with creating an app that shows what's happening on Twitter in any given location on a map. Inspired by YR Media's <a href='https://yri.youthradio.org/neveragain/' target='_blank'>interactive tracker</a> of student led action.", "screenshot": "screenshot.png", "thumbnail":"thumbnail.png"}
++{"name": "MapTheMovement", "subtitle": "Search for Twitter hashtags by location using a map.", "description": "You're challenged with creating an app that shows what's happening on Twitter in any given location on a map. Inspired by YR Media's <a href='https://yri.youthradio.org/neveragain/' target='_blank'>interactive tracker</a> of student led action.", "screenshot": "screenshot.png", "thumbnail": "thumbnail.png", "version": "1.0.0", "updated": "2026-12-28", "languages": ["en"], "monetization": "none", "appTheme": "light", "level": "Intermediate", "category": "Civics", "minutes": 45, "tags": ["map", "hashtags", "civics"]}
+diff --git a/appinventor/appengine/war/templates/MoodRing/MoodRing.json b/appinventor/appengine/war/templates/MoodRing/MoodRing.json
+index 20dfb12..e4d5a63 100644
+--- a/appinventor/appengine/war/templates/MoodRing/MoodRing.json
++++ b/appinventor/appengine/war/templates/MoodRing/MoodRing.json
+@@ -1 +1 @@
+-{"name": "MoodRing", "subtitle": "Track your feelings and reach out to others having a rough time.", "description": "Mood Ring invites teens to track how theyre feeling using any combo of nine emojis, and to reach out to trusted others when theyre having a rough time.<br>Inspired by YR Media stories <a href='https://yr.media/tech/only-smiling-on-the-outside-teens-hide-depression/' target='_blank'>Only Smiling on the Outside: Teens Hide Depression</a> and <a href='https://yr.media/tech/could-your-next-therapist-be-your-phone/' target='_blank'>Could Your Next Therapist Be Your Phone?</a>", "screenshot": "screenshot.png", "thumbnail":"thumbnail.png"}
++{"name": "MoodRing", "subtitle": "Track your feelings and reach out to others having a rough time.", "description": "Mood Ring invites teens to track how theyre feeling using any combo of nine emojis, and to reach out to trusted others when theyre having a rough time.<br>Inspired by YR Media stories <a href='https://yr.media/tech/only-smiling-on-the-outside-teens-hide-depression/' target='_blank'>Only Smiling on the Outside: Teens Hide Depression</a> and <a href='https://yr.media/tech/could-your-next-therapist-be-your-phone/' target='_blank'>Could Your Next Therapist Be Your Phone?</a>", "screenshot": "screenshot.png", "thumbnail": "thumbnail.png", "version": "1.0.0", "updated": "2026-12-28", "languages": ["en"], "monetization": "none", "appTheme": "light", "level": "Beginner", "category": "Health", "minutes": 30, "tags": ["mood", "wellbeing", "emojis"], "components": ["Button", "HorizontalArrangement", "Label", "TableArrangement"]}
+diff --git a/appinventor/appengine/war/templates/MyToDoList/MyToDoList.json b/appinventor/appengine/war/templates/MyToDoList/MyToDoList.json
+index c36925e..664fc0b 100644
+--- a/appinventor/appengine/war/templates/MyToDoList/MyToDoList.json
++++ b/appinventor/appengine/war/templates/MyToDoList/MyToDoList.json
+@@ -1 +1 @@
+-{"name": "MyToDoList", "subtitle": "Keep track of your daily tasks.", "description": "Keep on top of your to-do list, by creating an app where you can add and remove tasks from your list. Inspired by YR Media <a href='https://youtu.be/rtwhgI122hg' target='_blank'>video</a> on bullet journaling.", "screenshot": "screenshot.png", "thumbnail":"thumbnail.png"}
++{"name": "MyToDoList", "subtitle": "Keep track of your daily tasks.", "description": "Keep on top of your to-do list, by creating an app where you can add and remove tasks from your list. Inspired by YR Media <a href='https://youtu.be/rtwhgI122hg' target='_blank'>video</a> on bullet journaling.", "screenshot": "screenshot.png", "thumbnail": "thumbnail.png", "version": "1.0.0", "updated": "2026-12-28", "languages": ["en"], "monetization": "none", "appTheme": "light", "level": "Beginner", "category": "Productivity", "minutes": 30, "tags": ["tasks", "lists"]}
+diff --git a/appinventor/appengine/war/templates/README.md b/appinventor/appengine/war/templates/README.md
+index d07763b..6c08290 100644
+--- a/appinventor/appengine/war/templates/README.md
++++ b/appinventor/appengine/war/templates/README.md
+@@ -138,14 +138,17 @@ local file paths in this file.
+ ## Template quality checklist
+ 
+ - Test in Companion and in a packaged APK on Android 10 or newer and Android 15.
+-- Check dark mode, large text, and screen reader labels.
++  Check edge-to-edge layout, dark mode, large text, and screen reader labels on
++  each Android version.
+ - Use original assets or assets with a clear license such as CC0 or OFL.
+-- Do not use real brand logos or trademarked game names.
++- Do not use real brand logos or trademarked game names such as "Wordle" or
++  "Flappy Bird". Do not make a clone of a trademarked game.
+ - Keep API keys and passwords out of blocks and assets. Use a secure key
+   component or a backend service instead.
+ - Add short comments in the blocks that tell the user what to edit.
+ - For templates with ads or in-app purchases, add a `how-to-publish.md` file
+   with store text, privacy points, permissions, ad or purchase placement, and
+-  a test plan. Follow Play Families policy for apps for children.
++  a test plan. Follow Play Families policy for apps for children. Do not show
++  ads to children unless the ads follow that policy.
+ - For each commercial template, test the full purchase and restore flow before
+   release.
+diff --git a/appinventor/appengine/war/templates/SimpleChatbot/SimpleChatbot.json b/appinventor/appengine/war/templates/SimpleChatbot/SimpleChatbot.json
+index 148de9f..1a3a6b9 100644
+--- a/appinventor/appengine/war/templates/SimpleChatbot/SimpleChatbot.json
++++ b/appinventor/appengine/war/templates/SimpleChatbot/SimpleChatbot.json
+@@ -1 +1 @@
+-{"name": "SimpleChatbot", "subtitle": "Create your very own ChatGPT app.", "description": "Build a simple app that allows users to connect to ChatGPT, ask questions, and have a conversation", "screenshot": "screenshot.png", "thumbnail":"thumbnail.png"}
++{"name": "SimpleChatbot", "subtitle": "Create your very own ChatGPT app.", "description": "Build a simple app that allows users to connect to ChatGPT, ask questions, and have a conversation", "screenshot": "screenshot.png", "thumbnail": "thumbnail.png", "version": "1.0.0", "updated": "2026-12-28", "languages": ["en"], "monetization": "none", "appTheme": "light", "level": "Intermediate", "category": "AI", "minutes": 30, "tags": ["chatbot", "AI"], "components": ["Button", "Notifier", "SpeechRecognizer", "TextBox", "TextToSpeech"]}
+diff --git a/appinventor/appengine/war/templates/SnapchatRemix/SnapchatRemix.json b/appinventor/appengine/war/templates/SnapchatRemix/SnapchatRemix.json
+index 045908a..610ccf9 100644
+--- a/appinventor/appengine/war/templates/SnapchatRemix/SnapchatRemix.json
++++ b/appinventor/appengine/war/templates/SnapchatRemix/SnapchatRemix.json
+@@ -1 +1 @@
+-{"name": "SnapchatRemix", "subtitle": "Take a photo, then draw on it in different colors.", "description": "Make an app that can take a photo and set it as the background, draw different-colored dots and lines on the photo, and sends the photo to your friends. Inspired by NPR story <a href='https://www.npr.org/2017/03/02/518197167/snapchat-goes-public-in-largest-tech-ipo-since-alibaba' target='_blank'>Snapchat Goes Public In Largest Tech IPO Since Alibaba</a>.", "screenshot": "screenshot.png", "thumbnail":"thumbnail.png"}
++{"name": "SnapchatRemix", "subtitle": "Take a photo, then draw on it in different colors.", "description": "Make an app that can take a photo and set it as the background, draw different-colored dots and lines on the photo, and sends the photo to your friends. Inspired by NPR story <a href='https://www.npr.org/2017/03/02/518197167/snapchat-goes-public-in-largest-tech-ipo-since-alibaba' target='_blank'>Snapchat Goes Public In Largest Tech IPO Since Alibaba</a>.", "screenshot": "screenshot.png", "thumbnail": "thumbnail.png", "version": "1.0.0", "updated": "2026-12-28", "languages": ["en"], "monetization": "none", "appTheme": "light", "level": "Intermediate", "category": "Photo", "minutes": 40, "tags": ["camera", "drawing", "photo"], "components": ["AccelerometerSensor", "Button", "Camera", "Canvas", "HorizontalArrangement", "Label"]}
+diff --git a/appinventor/appengine/war/templates/SoundLibrary/SoundLibrary.json b/appinventor/appengine/war/templates/SoundLibrary/SoundLibrary.json
+index cb075a3..ed971c2 100644
+--- a/appinventor/appengine/war/templates/SoundLibrary/SoundLibrary.json
++++ b/appinventor/appengine/war/templates/SoundLibrary/SoundLibrary.json
+@@ -1 +1 @@
+-{"name": "SoundLibrary", "subtitle": "Capture, store, and play found sounds.", "description": "You are challenged to create an app that captures, stores and plays sounds. Inspired by YR Media story and videos <a href='https://yr.media/video/found-sounds-ep-1-latham-square/' target='_blank'>Making Beats on the Street with Found Sounds</a>.", "screenshot": "screenshot.png", "thumbnail":"thumbnail.png"}
++{"name": "SoundLibrary", "subtitle": "Capture, store, and play found sounds.", "description": "You are challenged to create an app that captures, stores and plays sounds. Inspired by YR Media story and videos <a href='https://yr.media/video/found-sounds-ep-1-latham-square/' target='_blank'>Making Beats on the Street with Found Sounds</a>.", "screenshot": "screenshot.png", "thumbnail": "thumbnail.png", "version": "1.0.0", "updated": "2026-12-28", "languages": ["en"], "monetization": "none", "appTheme": "light", "level": "Beginner", "category": "Music", "minutes": 30, "tags": ["sound", "recording"], "components": ["Button", "CheckBox", "HorizontalArrangement", "Label", "ListView", "Player", "SoundRecorder", "TextBox", "TinyDB"], "backend": "TinyDB"}
+diff --git a/appinventor/appengine/war/templates/TranslateApp/TranslateApp.json b/appinventor/appengine/war/templates/TranslateApp/TranslateApp.json
+index d2cf095..08d3a77 100644
+--- a/appinventor/appengine/war/templates/TranslateApp/TranslateApp.json
++++ b/appinventor/appengine/war/templates/TranslateApp/TranslateApp.json
+@@ -1 +1 @@
+-{"name": "TranslateApp", "subtitle": "Quickly translate English to Spanish (and other languages too!)", "description": "You're challenged with creating an app that could act as an aid for immigrant parents who need a little extra help in English-speaking situations. Inspired by YR Media story <a href='https://yr.media/news/what-its-like-to-be-a-translator/' target='_blank'>What It's Like to be a Translator</a>.", "screenshot": "screenshot.png", "thumbnail":"thumbnail.png" }
++{"name": "TranslateApp", "subtitle": "Quickly translate English to Spanish (and other languages too!)", "description": "You're challenged with creating an app that could act as an aid for immigrant parents who need a little extra help in English-speaking situations. Inspired by YR Media story <a href='https://yr.media/news/what-its-like-to-be-a-translator/' target='_blank'>What It's Like to be a Translator</a>.", "screenshot": "screenshot.png", "thumbnail": "thumbnail.png", "version": "1.0.0", "updated": "2026-12-28", "languages": ["en"], "monetization": "none", "appTheme": "light", "level": "Beginner", "category": "Language", "minutes": 20, "tags": ["translation", "language"]}
