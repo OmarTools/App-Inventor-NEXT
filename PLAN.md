@@ -749,6 +749,13 @@ Patch: `patches/0027-block-cross-site-logout.patch` (applies cleanly with `git a
 - [x] Checks run: `git apply --check` on patch 27 (pass). `javac` compiles `LogoutServlet.java` with zero errors with the appengine classpath. A standalone Java test with proxy servlet objects checked 3 cases: `cross-site` gave 403 with no `Set-Cookie`; `same-site` and no header gave `AppInventor=; Path=/; Max-Age=0` and redirect to `/`.
 - [ ] Not run: a real browser test and the full server. This does not add a CSRF token. Logout is still a GET request, as the GWT editor link expects.
 
+### 67. Block cross-site POST requests to the login servlet (done in local source tree; saved as a patch)
+Patch: `patches/0028-block-cross-site-login-posts.patch` (applies cleanly with `git apply --check`).
+- [x] `LoginServlet.doPost` now rejects requests with `Sec-Fetch-Site: cross-site` with HTTP 403 and the text "Cross-site request is not allowed." This covers the password-set form, anonymous login, revisit codes, password reset email requests, and Google token login posts.
+- [x] Same-origin form posts and XHR calls from the editor, and browsers without the Fetch Metadata header, behave as before. `doGet` is not changed, because reset and login links open from email as top-level cross-site navigations.
+- [x] Checks run: `git apply --check` on patch 28 (pass). `javac` compiles `LoginServlet.java` with zero errors. A standalone Java test with proxy servlet objects and an allocated `LoginServlet` instance (no database) checked a cross-site POST: HTTP 403, `text/plain; charset=utf-8`, body "Cross-site request is not allowed."
+- [ ] Not run: a real browser test, same-origin form flow with a running server, and full `ant` build. This is header-based protection, not a per-form CSRF token. Browsers that do not send `Sec-Fetch-Site` are not protected.
+
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
 2. Section 2 correctness items (zip slip, ReceiveBuildServlet, BuildServer defaults, SAX hardening, RestServlet expiry, Security.java parsing).
