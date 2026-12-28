@@ -1,0 +1,42 @@
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/explorer/dialogs/NoProjectDialogBox.java b/appinventor/appengine/src/com/google/appinventor/client/explorer/dialogs/NoProjectDialogBox.java
+index cc2d0e6..33397c5 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/explorer/dialogs/NoProjectDialogBox.java
++++ b/appinventor/appengine/src/com/google/appinventor/client/explorer/dialogs/NoProjectDialogBox.java
+@@ -54,6 +54,8 @@ public class NoProjectDialogBox extends DialogBox {
+   @UiField
+   Button goToYR;
+   @UiField
++  Button browseTemplates;
++  @UiField
+   Button noDialogNewProject;
+   @UiField
+   Button topInvisible;
+@@ -108,6 +110,12 @@ public class NoProjectDialogBox extends DialogBox {
+         new NewTutorialProject(), "TranslateApp");
+   }
+ 
++  @UiHandler("browseTemplates")
++  void handleBrowseTemplates(ClickEvent e) {
++    this.hide();
++    new TemplateUploadWizard().center();
++  }
++
+   @UiHandler("noDialogNewProject")
+   void handleNewProject(ClickEvent e) {
+     this.hide();
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/explorer/dialogs/NoProjectDialogBox.ui.xml b/appinventor/appengine/src/com/google/appinventor/client/explorer/dialogs/NoProjectDialogBox.ui.xml
+index 55456c8..fadc384 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/explorer/dialogs/NoProjectDialogBox.ui.xml
++++ b/appinventor/appengine/src/com/google/appinventor/client/explorer/dialogs/NoProjectDialogBox.ui.xml
+@@ -113,6 +113,11 @@
+     </div>
+ 
+     <div class="ode-bottomRow">
++      <g:Button ui:field='browseTemplates' styleName="ode-noDialogNewProject">
++        <ui:msg key="browseTemplatesButton"
++                description="Text of the button to open the template gallery">Browse templates
++        </ui:msg>
++      </g:Button>
+       <g:Button ui:field='noDialogNewProject' styleName="ode-noDialogNewProject">
+         <ui:msg key="startProjectButton" description="Text of the button to start a new project"
+         >Start a blank project
