@@ -1,0 +1,31 @@
+diff --git a/appinventor/appengine/build.xml b/appinventor/appengine/build.xml
+index 105df22..c3f0678 100644
+--- a/appinventor/appengine/build.xml
++++ b/appinventor/appengine/build.xml
+@@ -281,7 +281,7 @@
+     <copy todir="${build.war.dir}/WEB-INF/lib" file="${lib.dir}/commons-fileupload/commons-fileupload-1.6.0.jar" />
+     <copy todir="${build.war.dir}/WEB-INF/lib" file="${lib.dir}/commons-io/commons-io-2.22.0.jar" />
+     <copy todir="${build.war.dir}/WEB-INF/lib" file="${lib.dir}/findbugs/jsr305.jar" />
+-    <copy todir="${build.war.dir}/WEB-INF/lib" file="${lib.dir}/guava/guava-20.0.jar" />
++    <copy todir="${build.war.dir}/WEB-INF/lib" file="${lib.dir}/guava/guava-27.1-android.jar" />
+     <copy todir="${build.war.dir}/WEB-INF/lib" file="${lib.dir}/firebase/firebase-token-generator-2.0.0.jar" />
+     <copy todir="${build.war.dir}/WEB-INF/lib" file="${lib.dir}/commons-codec/commons-codec-1.23.0.jar" />
+     <copy todir="${build.war.dir}/WEB-INF/lib" file="${lib.dir}/json/json.jar" />
+@@ -452,7 +452,7 @@
+     <pathelement location="${build.dir}/common/CommonTestUtils.jar" />
+     <pathelement location="${build.dir}/common/CommonVersion.jar" />
+     <pathelement location="${build.dir}/components/CommonConstants.jar"/>
+-    <pathelement location="${lib.dir}/guava/guava-20.0.jar" />
++    <pathelement location="${lib.dir}/guava/guava-27.1-android.jar" />
+     <pathelement location="${lib.dir}/guava/error_prone_annotations-2.0.12.jar" />
+     <pathelement location="${lib.dir}/guava/j2objc-annotations-1.1.jar" />
+     <pathelement location="${lib.dir}/json/json.jar" />
+@@ -534,7 +534,7 @@
+     <pathelement location="${local.build.dir}/AiSharedLib.jar" />
+     <pathelement location="${local.build.dir}/AiServerLib.jar" />
+     <pathelement location="${build.dir}/common/CommonUtils.jar" />
+-    <pathelement location="${lib.dir}/guava/guava-20.0.jar" />
++    <pathelement location="${lib.dir}/guava/guava-27.1-android.jar" />
+     <pathelement location="${lib.dir}/guava/error_prone_annotations-2.0.12.jar" />
+     <pathelement location="${lib.dir}/guava/j2objc-annotations-1.1.jar" />
+     <pathelement location="${lib.dir}/json/json.jar" />
