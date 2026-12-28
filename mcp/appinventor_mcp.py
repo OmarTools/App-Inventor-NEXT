@@ -15,6 +15,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import sys
 import urllib.error
 import urllib.parse
@@ -24,7 +25,7 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
-VERSION = "0.7.0"
+VERSION = "0.8.0"
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "app-inventor-next"
 RUNTIME_REL = Path("components/src/com/google/appinventor/components/runtime")
@@ -42,6 +43,23 @@ TEMPLATE_LEVELS = {"Beginner", "Intermediate", "Advanced"}
 TEMPLATE_BACKENDS = {"none", "TinyDB", "CloudDB", "Supabase", "Firebase", "Sheets", "REST"}
 TEMPLATE_MONETIZATION = {"none", "ads", "rewarded", "IAP", "subscription"}
 TEMPLATE_THEMES = {"light", "dark"}
+TEMPLATE_IMAGE_MAX_BYTES = 10 * 1024 * 1024
+TEMPLATE_IMAGE_MAX_SIDE = 10000
+TEMPLATE_TEXT_MAX_BYTES = 2 * 1024 * 1024
+ASSET_REF_RE = re.compile(
+    r"\.(?:png|jpe?g|gif|webp|bmp|mp3|wav|ogg|m4a|mp4|pdf|csv|txt|json)$", re.I)
+TEMPLATE_SCAN_PATTERNS = (
+    ("Google API key", re.compile(r"AIza[0-9A-Za-z_-]{35}")),
+    ("API key", re.compile(r"\bsk-[A-Za-z0-9]{20,}")),
+    ("private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY")),
+    ("placeholder ad or API value", re.compile(
+        r"ca-app-pub-3940256099942544|YOUR[_ ]?(?:API|AD)[_ ]?(?:KEY|UNIT)(?:_ID)?", re.I)),
+    ("email address", re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")),
+    ("local or private URL", re.compile(
+        r"(?:https?|file)://(?:localhost|127\.0\.0\.1|10\.|192\.168\.|"
+        r"172\.(?:1[6-9]|2\d|3[01])\.)|file://", re.I)),
+    ("personal file path", re.compile(r"(?:[A-Za-z]:\\Users\\|/Users/|/home/)")),
+)
 SKIP_DIRS = {".git", "node_modules", "build", "dist", ".gradle", "__pycache__"}
 RESOURCE_PREFIX = "appinventor://"
 RESOURCE_URI_RE = re.compile(r"^appinventor://(components|templates|docs)/(.+)$")
@@ -359,6 +377,121 @@ def _check_aia_entries(archive: zipfile.ZipFile) -> list[str]:
     return issues
 
 
+def _image_info(data: bytes) -> tuple[str, int, int] | None:
+    if data[:8] == b"\x89PNG\r\n\x1a\n" and len(data) >= 24:
+        width, height = struct.unpack(">II", data[16:24])
+        return "png", width, height
+    if data[:6] in (b"GIF87a", b"GIF89a") and len(data) >= 10:
+        width, height = struct.unpack("<HH", data[6:10])
+        return "gif", width, height
+    if data[:2] == b"\xff\xd8":
+        pos = 2
+        while pos + 9 <= len(data):
+            if data[pos] != 0xFF:
+                pos += 1
+                continue
+            marker = data[pos + 1]
+            if marker in (0xD8, 0xD9) or 0xD0 <= marker <= 0xD7:
+                pos += 2
+                continue
+            if pos + 4 > len(data):
+                break
+            length = struct.unpack(">H", data[pos + 2:pos + 4])[0]
+            if length < 2:
+                break
+            if marker in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7,
+                          0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF) and pos + 9 <= len(data):
+                height, width = struct.unpack(">HH", data[pos + 5:pos + 9])
+                return "jpeg", width, height
+            pos += 2 + length
+        return "jpeg", 0, 0
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp", 0, 0
+    return None
+
+
+def _template_image_issues(tdir: Path, field: str, value: str) -> list[str]:
+    issues: list[str] = []
+    image = tdir / value
+    if not image.is_file():
+        return [f"{field} file not found: {value}"]
+    size = image.stat().st_size
+    if size == 0:
+        return [f"{field} file is empty: {value}"]
+    if size > TEMPLATE_IMAGE_MAX_BYTES:
+        return [f"{field} file is too large: {value} ({size} bytes)"]
+    try:
+        raw = image.read_bytes()
+    except OSError as exc:
+        return [f"{field} file cannot be read: {value} ({exc})"]
+    info = _image_info(raw)
+    if info is None:
+        return [f"{field} file is not PNG, JPEG, GIF, or WebP: {value}"]
+    _, width, height = info
+    if width or height:
+        if width <= 0 or height <= 0:
+            issues.append(f"{field} has invalid image dimensions: {value}")
+        elif width > TEMPLATE_IMAGE_MAX_SIDE or height > TEMPLATE_IMAGE_MAX_SIDE:
+            issues.append(f"{field} image is too large: {value} ({width}x{height})")
+    return issues
+
+
+def _template_text_issues(text: str, where: str, check_email: bool = True) -> list[str]:
+    issues: list[str] = []
+    for label, pattern in TEMPLATE_SCAN_PATTERNS:
+        if label == "email address" and not check_email:
+            continue
+        match = pattern.search(text)
+        if match:
+            issues.append(f"{where}: looks like it contains a {label}: {match.group(0)[:60]}")
+    return issues
+
+
+def _project_properties_issues(raw: str, zip_name: str) -> list[str]:
+    issues: list[str] = []
+    props: dict[str, str] = {}
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line[0] in "#!":
+            continue
+        if "=" in line:
+            key, value = line.split("=", 1)
+        elif ":" in line:
+            key, value = line.split(":", 1)
+        else:
+            continue
+        props[key.strip()] = value.strip().replace("\\:", ":").replace("\\=", "=")
+    for key in ("main", "name", "assets", "source", "build"):
+        if not props.get(key):
+            issues.append(f"{zip_name}: project.properties missing {key}")
+    main = props.get("main", "")
+    if main and not re.fullmatch(r"appinventor(?:\.[A-Za-z_][A-Za-z0-9_]*)+", main):
+        issues.append(f"{zip_name}: project.properties has odd main package: {main}")
+    for key in ("assets", "source", "build"):
+        value = props.get(key, "")
+        if value and (value.startswith(("/", "\\")) or re.match(r"^[A-Za-z]:", value)
+                      or "\\" in value):
+            issues.append(f"{zip_name}: project.properties {key} path is not relative: {value}")
+    return issues
+
+
+def _collect_asset_refs(node: object, out: set[str]) -> None:
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == "$Type":
+                continue
+            if isinstance(value, str):
+                value_s = value.strip()
+                if (value_s and len(value_s) < 200 and ASSET_REF_RE.search(value_s)
+                        and not re.match(r"^[A-Za-z][A-Za-z0-9+.-]*://", value_s)
+                        and not value_s.startswith("//")):
+                    out.add(value_s)
+            _collect_asset_refs(value, out)
+    elif isinstance(node, list):
+        for item in node:
+            _collect_asset_refs(item, out)
+
+
 def template_issues(tdir: Path) -> list[str]:
     issues: list[str] = []
     json_file = _template_json(tdir)
@@ -370,6 +503,8 @@ def template_issues(tdir: Path) -> list[str]:
         return [f"invalid JSON in {json_file.name}: {exc}"]
     if not isinstance(data, dict):
         return [f"{json_file.name} must contain a JSON object"]
+    issues.extend(_template_text_issues(
+        json.dumps(data, ensure_ascii=False), json_file.name))
     for field in TEMPLATE_FIELDS:
         value = data.get(field)
         if not isinstance(value, str) or not value.strip():
@@ -405,11 +540,7 @@ def template_issues(tdir: Path) -> list[str]:
     for field in ("screenshot", "thumbnail", "screenshotDark"):
         value = data.get(field)
         if isinstance(value, str) and value.strip():
-            image = tdir / value
-            if not image.is_file():
-                issues.append(f"{field} file not found: {value}")
-            elif image.stat().st_size == 0:
-                issues.append(f"{field} file is empty: {value}")
+            issues.extend(_template_image_issues(tdir, field, value))
     zip_files = sorted(tdir.glob("*.zip"))
     if not zip_files:
         issues.append("missing template .zip file")
@@ -418,11 +549,52 @@ def template_issues(tdir: Path) -> list[str]:
             try:
                 with zipfile.ZipFile(zip_file) as archive:
                     names = set(archive.namelist())
-                    if archive.testzip() is not None:
-                        issues.append(f"corrupt zip entry in {zip_file.name}")
+                    bad_entry = archive.testzip()
+                    if bad_entry is not None:
+                        issues.append(f"corrupt zip entry in {zip_file.name}: {bad_entry}")
                     issues.extend(_check_aia_entries(archive))
-                    if "youngandroidproject/project.properties" not in names:
-                        issues.append(f"{zip_file.name} has no youngandroidproject/project.properties")
+                    assets = {name[len("assets/"):] for name in names
+                              if name.startswith("assets/") and not name.endswith("/")}
+                    for asset in sorted(assets):
+                        info = archive.getinfo("assets/" + asset)
+                        if info.file_size == 0:
+                            issues.append(f"{zip_file.name}: empty asset: assets/{asset}")
+                    props_name = "youngandroidproject/project.properties"
+                    if props_name not in names:
+                        issues.append(f"{zip_file.name} has no {props_name}")
+                    else:
+                        props_raw = archive.read(props_name).decode("utf-8", "replace")
+                        issues.extend(_project_properties_issues(props_raw, zip_file.name))
+                    scm_names = sorted(name for name in names if name.endswith(".scm"))
+                    if not scm_names:
+                        issues.append(f"{zip_file.name} has no .scm screen files")
+                    references: set[str] = set()
+                    for scm_name in scm_names:
+                        raw = archive.read(scm_name).decode("utf-8", "replace")
+                        parsed = _parse_scm(raw)
+                        if parsed is None:
+                            issues.append(f"{zip_file.name}: cannot parse screen JSON: {scm_name}")
+                        else:
+                            _collect_asset_refs(parsed, references)
+                    for ref in sorted(references):
+                        normalized = ref.replace("\\", "/")
+                        if normalized.startswith("/") or ".." in Path(normalized).parts:
+                            issues.append(f"{zip_file.name}: unsafe asset reference: {ref}")
+                        elif normalized not in assets:
+                            issues.append(f"{zip_file.name}: asset not found: {ref}")
+                    for name in sorted(names):
+                        if name.endswith("/"):
+                            continue
+                        ext = Path(name).suffix.lower()
+                        if ext not in (".scm", ".bky", ".yail", ".properties",
+                                       ".json", ".txt", ".csv", ".html"):
+                            continue
+                        info = archive.getinfo(name)
+                        if info.file_size > TEMPLATE_TEXT_MAX_BYTES:
+                            continue
+                        text = archive.read(name).decode("utf-8", "replace")
+                        issues.extend(_template_text_issues(
+                            text, f"{zip_file.name}:{name}", check_email=ext != ".bky"))
             except zipfile.BadZipFile:
                 issues.append(f"invalid zip file: {zip_file.name}")
     return issues

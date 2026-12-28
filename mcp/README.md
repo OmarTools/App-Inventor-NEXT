@@ -68,6 +68,14 @@ be `none`, `TinyDB`, `CloudDB`, `Supabase`, `Firebase`, `Sheets`, or `REST`;
 `monetization` must be `none`, `ads`, `rewarded`, `IAP`, or `subscription`;
 `appTheme` must be `light` or `dark`; `minutes` must be a positive integer.
 
+Template checks also verify the `.zip` project: `project.properties` has a
+valid `main` package and safe relative `assets`, `source`, and `build` paths;
+all `.scm` screens parse; every asset referenced by a screen exists in
+`assets/`; assets are not empty; and the zip has no unsafe paths, API keys,
+private keys, emails, local paths, private URLs, or placeholder ad unit IDs.
+`screenshot` and `thumbnail` must be PNG, JPEG, GIF, or WebP images, no larger
+than 10 MB and 10000 pixels on a side.
+
 ## Write mode (off by default)
 
 Write mode adds `create_project_from_template`. It copies one built-in
@@ -151,6 +159,8 @@ python mcp/appinventor_mcp.py --root "C:/path/to/appinventor" --check-templates
 ```
 
 Exit code is 0 when all templates pass and 1 when a template has an issue.
+Template checks include screenshots, metadata, zip structure, project
+properties, screen JSON, asset references, and secret patterns.
 
 ## Tests
 

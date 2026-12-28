@@ -21,6 +21,10 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import appinventor_mcp as mcp  # noqa: E402
 
+PNG_BYTES = (b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR"
+             + b"\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00"
+             + b"\x00\x00\x00\x00")
+
 COMPONENT_JAVA = '''package com.google.appinventor.components.runtime;
 /**
  * A test button.
@@ -42,7 +46,9 @@ public class TestButton extends ButtonBase {
 def write_aia(path: Path, extra_entries: dict[str, str] | None = None) -> None:
     with zipfile.ZipFile(path, "w") as archive:
         archive.writestr("youngandroidproject/project.properties",
-                         "main=appinventor.ai_test.Screen1\nsizing=Responsive\n")
+                         "main=appinventor.ai_test.Screen1\nname=TestProject\n"
+                         "assets=../assets\nsource=../src\nbuild=../build\n"
+                         "sizing=Responsive\n")
         archive.writestr(
             "src/appinventor/ai_test/Screen1.scm",
             "#|\n$JSON\n" + json.dumps({
@@ -122,9 +128,9 @@ class McpServerTests(unittest.TestCase):
             "version": "1.0.0", "updated": "2026-12-28",
             "languages": ["en"], "license": "CC-BY-4.0",
         }), encoding="utf-8")
-        (good / "screenshot.png").write_bytes(b"png")
-        (good / "thumbnail.png").write_bytes(b"png")
-        (good / "screenshot-dark.png").write_bytes(b"png")
+        (good / "screenshot.png").write_bytes(PNG_BYTES)
+        (good / "thumbnail.png").write_bytes(PNG_BYTES)
+        (good / "screenshot-dark.png").write_bytes(PNG_BYTES)
         write_aia(good / "Good.zip")
         bad = cls.root / mcp.TEMPLATES_REL / "Bad"
         bad.mkdir(parents=True)
@@ -132,7 +138,7 @@ class McpServerTests(unittest.TestCase):
             "name": "Other", "subtitle": "", "description": "Broken",
             "screenshot": "missing.png", "thumbnail": "thumbnail.png",
         }), encoding="utf-8")
-        (bad / "thumbnail.png").write_bytes(b"png")
+        (bad / "thumbnail.png").write_bytes(PNG_BYTES)
         (bad / "Bad.zip").write_bytes(b"not a zip")
         evil = cls.root / mcp.TEMPLATES_REL / "Evil"
         evil.mkdir(parents=True)
@@ -141,8 +147,8 @@ class McpServerTests(unittest.TestCase):
             "description": "Has a path outside the project", "screenshot": "screenshot.png",
             "thumbnail": "thumbnail.png",
         }), encoding="utf-8")
-        (evil / "screenshot.png").write_bytes(b"png")
-        (evil / "thumbnail.png").write_bytes(b"png")
+        (evil / "screenshot.png").write_bytes(PNG_BYTES)
+        (evil / "thumbnail.png").write_bytes(PNG_BYTES)
         with zipfile.ZipFile(evil / "Evil.zip", "w") as archive:
             archive.writestr("youngandroidproject/project.properties",
                              "main=appinventor.ai_test.Screen1\n")
@@ -264,8 +270,8 @@ class McpServerTests(unittest.TestCase):
             "tags": "one,two", "requires": [""],
             "screenshotDark": "missing-dark.png",
         }), encoding="utf-8")
-        (meta / "screenshot.png").write_bytes(b"png")
-        (meta / "thumbnail.png").write_bytes(b"png")
+        (meta / "screenshot.png").write_bytes(PNG_BYTES)
+        (meta / "thumbnail.png").write_bytes(PNG_BYTES)
         write_aia(meta / "BadMeta.zip")
         try:
             bad_meta = mcp.validate_template(self.root, "BadMeta")
@@ -277,6 +283,43 @@ class McpServerTests(unittest.TestCase):
             for item in meta.iterdir():
                 item.unlink()
             meta.rmdir()
+        content = self.root / mcp.TEMPLATES_REL / "BadContent"
+        content.mkdir()
+        (content / "BadContent.json").write_text(json.dumps({
+            "name": "BadContent", "subtitle": "Bad content",
+            "description": "Has a key AIza" + "A" * 35,
+            "screenshot": "screenshot.png", "thumbnail": "thumbnail.png",
+        }), encoding="utf-8")
+        (content / "screenshot.png").write_bytes(PNG_BYTES)
+        (content / "thumbnail.png").write_bytes(b"png")
+        with zipfile.ZipFile(content / "BadContent.zip", "w") as archive:
+            archive.writestr("youngandroidproject/project.properties",
+                             "name=BadContent\nassets=/tmp/assets\n")
+            archive.writestr("src/appinventor/ai_test/Screen1.scm",
+                             "#|\n$JSON\n" + json.dumps({
+                                 "Source": "Form",
+                                 "Properties": {
+                                     "$Name": "Screen1", "$Type": "Form",
+                                     "$Components": [{
+                                         "$Name": "Image1", "$Type": "Image",
+                                         "Picture": "missing.png",
+                                     }],
+                                 },
+                             }) + "\n|#\n")
+            archive.writestr("assets/notes.txt",
+                             "Ad unit: ca-app-pub-3940256099942544/123456")
+        try:
+            bad_content = mcp.validate_template(self.root, "BadContent")
+            self.assertFalse(bad_content["ok"])
+            joined = " ".join(bad_content["issues"])
+            for text in ("Google API key", "not PNG", "missing main",
+                         "path is not relative", "asset not found",
+                         "placeholder ad or API value"):
+                self.assertIn(text, joined)
+        finally:
+            for item in content.iterdir():
+                item.unlink()
+            content.rmdir()
         with self.assertRaises(mcp.ToolError):
             mcp.validate_template(self.root, "../Good")
         self.assertEqual(mcp.find_root(str(self.root)), self.root.resolve())
