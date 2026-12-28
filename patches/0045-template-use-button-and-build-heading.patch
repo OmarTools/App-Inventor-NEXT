@@ -1,0 +1,53 @@
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/wizards/TemplateUploadWizard.java b/appinventor/appengine/src/com/google/appinventor/client/wizards/TemplateUploadWizard.java
+index 1ce9fe8..2b3b6c4 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/wizards/TemplateUploadWizard.java
++++ b/appinventor/appengine/src/com/google/appinventor/client/wizards/TemplateUploadWizard.java
+@@ -318,6 +318,7 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+     // Initialize the UI
+     this.setStylePrimaryName("ode-DialogBox");
+     setUpUiAndFinishCommand();
++    getConfirmButton().setText("Use template");
+   }
+ 
+   /**
+@@ -355,6 +356,11 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+     initFinishCommand(new Command() {
+         @Override
+         public void execute() {
++          if (selectedTemplateNAME == null) {
++            center();
++            Window.alert("Choose a template first.");
++            return;
++          }
+           // Make sure the project name is legal and unique.
+           if (TextValidators.checkNewProjectName(selectedTemplateNAME, true) 
+                   != TextValidators.ProjectNameStatus.SUCCESS) {
+@@ -689,9 +695,11 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+     }
+     if (visible.isEmpty()) {
+       selectedTemplateNAME = null;
++      disableOkButton();
+       templatePanel.add(new Label("No templates match your search."));
+       return;
+     }
++    enableOkButton();
+     selectedTemplateNAME = visible.get(0).name;
+     templatePanel.add(makeTemplateSelector(visible));
+     TemplateWidget.setTemplate(visible.get(0), templateHostUrl);
+@@ -1009,6 +1017,7 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+     private static Label title = new Label();
+     private static Label subtitle = new Label();
+     private static Label badges = new Label();
++    private static Label buildHeading = new Label("What you will build");
+     private static HTML descriptionHtml = new HTML();
+     private static HTML detailsHtml = new HTML();
+     private static Image image = new Image();
+@@ -1063,6 +1072,8 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+       title.getElement().getStyle().setFontWeight(Style.FontWeight.BOLD);
+       panel.add(subtitle);
+       panel.add(badges);
++      buildHeading.getElement().getStyle().setFontWeight(Style.FontWeight.BOLD);
++      panel.add(buildHeading);
+       descriptionHtml.setHTML(info.description);
+       panel.add(descriptionHtml);
+       panel.add(detailsHtml);
