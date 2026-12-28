@@ -541,7 +541,7 @@ Patch: `patches/0007-aistarter-stdlib-server.patch` (applies cleanly on top of b
 - [x] Replaced vendored Bottle usage in `aiStarter.py` with the Python standard library `http.server.ThreadingHTTPServer`. All routes are kept: `/ping/`, `/utest/`, `/ucheck/`, `/echeck/`, `/start/`, `/emulatorreset/`, `/reset/`, `/replstart/<device>`, plus `OPTIONS`.
 - [x] Kept device validation, origin checks, and no-shell ADB calls from patch 6. Added `make_server(host, port)` and `main()` so tests can start the server on any port.
 - [x] Check run: live local HTTP test on an ephemeral port (real server thread, Python 3.14). `/ping/` returns 200 JSON with CORS; unknown route 404; evil Origin on `/start/` and `/reset/` returns 403; encoded `;` in device name returns 400; empty device returns 400; valid `emulator-5554` returns 200 with 3 mocked adb calls checked; `/reset/` returns 200 JSON and calls shutdown. All pass.
-- [ ] Vendored `misc/emulator-support/bottle.py` is unused now and can be removed later. Real browser flow with adb/emulator was not run.
+- [x] Vendored `misc/emulator-support/bottle.py` was removed in patch 11 (section 49). Real browser flow with adb/emulator was not run.
 
 ### 43. Password hashing upgrade and bad-hash handling (done in local source tree; saved as a patch)
 Patch: `patches/0008-password-hash-upgrade.patch` (applies cleanly on top of batch 7 with `git apply --check`).
@@ -599,6 +599,13 @@ Patch: `patches/0010-manifest-allowbackup-and-escape.patch` (applies cleanly on 
 - [x] `VERSION = "0.5.0"`. `mcp/README.md` has a new Write mode section.
 - [x] Tests: 14 tests pass with real source. New tests cover: read-only default (tool hidden, call fails, flag checks exit 2), good creation (files, `name=` update, validation result, audit line), no overwrite, bad names, bad/unsafe templates (`Bad`, `Evil` with `../evil.txt`, `../Good`, missing), no file escapes the output folder, failed calls logged with `ok=false`, and a full stdio session in write mode.
 - [ ] Not done: build submission through the buildserver API. Not run: a real MCP client UI.
+
+### 49. Remove unused vendored Bottle (done in local source tree; saved as a patch)
+Patch: `patches/0011-remove-unused-bottle.patch` (applies cleanly on top of batch 10 with `git apply --check`).
+- [x] Deleted `appinventor/misc/emulator-support/bottle.py` (vendored Bottle 0.12.13, 3760 lines). Patch 7 moved `aiStarter.py` to the Python standard library, so nothing imports Bottle now. A tree search for `bottle` in Python, docs, build files, and scripts found matches only inside `bottle.py` itself.
+- [x] No build file lists `bottle.py`; `aiWinDaemonService.py` and `config.py` do not import it.
+- [x] Checks run: `git apply --check` on patch 11 with the original file present (pass); started `aiStarter.py` with `bottle.py` gone and requested `/ping/` on a local port (HTTP 200, `{"status": "OK", "version": "26.255.0"}`); Python did not write a `__pycache__` folder into the source tree (`PYTHONDONTWRITEBYTECODE=1`).
+- [ ] Not run: real browser flow with adb and an emulator. The emulator-support folder still has the old Windows service file `aiWinDaemonService.py` and a tiny `config.py`; they were not changed.
 
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
