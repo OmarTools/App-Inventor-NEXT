@@ -44,7 +44,7 @@ Project size: 1,408 Java files, 288 Swift files (242 iOS component sources), 30 
 - [ ] `components/runtime/Twitter.java`: twitter4j 3.0.5, old API.
 - [x] `HttpUtil.java`, `CloudDB.java`, `AppinvSslSocketFactory.java`: hard-coded root certs (Comodo/MIT/ISRG/DST) in custom KeyStore. Patch 19 (section 57) removes the two expired AddTrust/Comodo certs from `HttpUtil` and `AppinvSslSocketFactory`; ISRG Root X1 and the MIT CA stay.
 - [ ] `components/tests/.../ChartData2DTest.java` lines 714-718: disabled test (CloudDB mock issue).
-- [ ] `appinventor/lib/`: old jars (GWT 2.8.1-patched, Guava 14/20/27 mixed, Gson 2.1, commons-fileupload 1.2.2, commons-io 2.0.1, commons-codec 1.7, keyczar 0.66, Jetty 6.1.26, protobuf 3.0.0, twitter4j 3.0.5).
+- [~] `appinventor/lib/`: old jars (GWT 2.8.1-patched, Guava 14/20/27 mixed, Gson 2.1, commons-fileupload 1.2.2, commons-io 2.0.1, commons-codec 1.7, keyczar 0.66, Jetty 6.1.26, protobuf 3.0.0, twitter4j 3.0.5). Patch 25 (section 64) upgrades commons-fileupload, commons-io, commons-codec, and Gson. Still open: keyczar/log4j, Guava, Jetty, protobuf, twitter4j, GWT.
 - [ ] `@Deprecated` in Android runtime: Camera, ChartData2D, Ev3ColorSensor, Ev3GyroSensor, Ev3UltrasonicSensor, FileBase, FileUtil, FusiontablesControl, Image, ImageBot, JsonUtil, ListView, MapFactory, MediaUtil, Pedometer, Twitter, Web.
 
 ### 4. CI, tests, docs
@@ -720,6 +720,18 @@ Patch: `patches/0024-expire-and-clear-password-reset-tokens.patch` (applies clea
 - [x] Added `clearPWDataForEmail(String email)` to `StorageIo` and `PostgreSQLStorageIo` (`DELETE FROM pwData WHERE lower(email) = lower(?)`). `LoginServlet` `setpw` POST calls it after `setUserPassword`, so all reset links for that email stop working after a new password is set.
 - [x] Checks run: `git apply --check` on patch 24 (pass). `javac` compiles `LoginServlet.java` and `PostgreSQLStorageIo.java` with zero errors with the appengine classpath from section 61. This also checked the interface change in `StorageIo.java`. `Web.java`, `HttpUtil.java`, `AppinvSslSocketFactory.java`, `MediaStore.java`, `WebViewer.java`, `StartSystem.java`, and all appengine Java files changed by patches 1-23 compile with zero errors in the local `javac` checks.
 - [ ] Not run: a PostgreSQL database test for `clearPWDataForEmail`. The SQL is not executed here. Buildserver files from patches 4, 10, 15, 18 are still not compiled because a standalone buildserver classpath was not assembled (Jersey/Grizzly and jar version conflicts). Full `ant` build and server tests not run.
+
+### 64. Upgrade commons-fileupload, commons-io, commons-codec, and Gson (done in local source tree; saved as a patch)
+Patch: `patches/0025-upgrade-jars.patch` (binary patch; applies cleanly with `git apply --check`).
+- [x] Replaced jars with Maven Central releases. SHA-1 checksums matched the `.sha1` files on Maven Central:
+  - `commons-fileupload` 1.2.2 -> 1.6.0 (sha1 `2392704cccb4632b3ccd9b8cfbe2943cca6fc455`).
+  - `commons-io` 2.0.1 -> 2.22.0 (sha1 `5b1e18bc0ad651ed878029d83f88d9c8189fd51e`).
+  - `commons-codec` 1.7 -> 1.23.0 (sha1 `11adf2daaeb941e80599a3e8010d63aed995f509`).
+  - `gson` 2.1 -> 2.10.1 (sha1 `b3add478d4382b78ea20b1671390a858002feb6c`). Chose 2.10.1, not 2.15.0, to keep the Java 7 bytecode baseline for apps that package Gson.
+- [x] Removed the old jar files. Updated `LICENSE.txt`, `NOTICE.txt`, and `README` in the three commons lib folders from the new jars; updated the Gson `README`.
+- [x] Updated jar paths in `appengine/build.xml`, `blocklyeditor/build.xml`, `buildserver/build.xml`, and `components/build.xml`, and the `@UsesLibraries` name in `FusiontablesControl.java` (`gson-2.10.1.jar`).
+- [x] Checks run: `git apply --check` on patch 25 (pass). `javac` compiles `UploadServlet.java`, `CredentialsEncryptor.java`, `LoginServlet.java`, `CommonProjectService.java`, `YoungAndroidProjectService.java`, `FileImporterImpl.java`, and `FusiontablesControl.java` with zero errors against the new jars. All 4 changed `build.xml` files parse as XML. No old jar name is referenced in XML or Java files.
+- [ ] Not run: full `ant` build and server tests. `commons-io`/`fileupload` streaming and Gson at runtime are not tested. `buildserver/build.xml` changed paths are not exercised by a build. Keyczar with Gson 2.10.1 is not tested at runtime.
 
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
