@@ -25,7 +25,7 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
-VERSION = "0.8.0"
+VERSION = "0.9.0"
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "app-inventor-next"
 RUNTIME_REL = Path("components/src/com/google/appinventor/components/runtime")
@@ -38,7 +38,7 @@ MAX_PROJECT_FILES = 5000
 TEMPLATE_FIELDS = ("name", "subtitle", "description", "screenshot", "thumbnail")
 TEMPLATE_METADATA_STRINGS = ("id", "category", "level", "backend", "monetization",
                              "appTheme", "screenshotDark", "version", "updated", "license")
-TEMPLATE_METADATA_LISTS = ("tags", "components", "requires", "languages")
+TEMPLATE_METADATA_LISTS = ("tags", "components", "requires", "languages", "screenshots")
 TEMPLATE_LEVELS = {"Beginner", "Intermediate", "Advanced"}
 TEMPLATE_BACKENDS = {"none", "TinyDB", "CloudDB", "Supabase", "Firebase", "Sheets", "REST"}
 TEMPLATE_MONETIZATION = {"none", "ads", "rewarded", "IAP", "subscription"}
@@ -541,6 +541,11 @@ def template_issues(tdir: Path) -> list[str]:
         value = data.get(field)
         if isinstance(value, str) and value.strip():
             issues.extend(_template_image_issues(tdir, field, value))
+    screenshots = data.get("screenshots")
+    if isinstance(screenshots, list):
+        for shot in screenshots:
+            if isinstance(shot, str) and shot.strip():
+                issues.extend(_template_image_issues(tdir, "screenshots", shot))
     zip_files = sorted(tdir.glob("*.zip"))
     if not zip_files:
         issues.append("missing template .zip file")

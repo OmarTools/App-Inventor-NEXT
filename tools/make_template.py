@@ -23,7 +23,7 @@ import appinventor_mcp as mcp  # noqa: E402
 
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
-IMAGE_FIELDS = ("screenshot", "thumbnail", "screenshotDark")
+IMAGE_FIELDS = ("screenshot", "thumbnail", "screenshotDark", "screenshots")
 
 
 class TemplateError(Exception):
@@ -41,7 +41,8 @@ def _check_image(path: Path, label: str) -> str:
 
 def create_template(templates_dir: Path, aia: Path, metadata: Path,
                     screenshot: Path, thumbnail: Path,
-                    screenshot_dark: Path | None = None) -> Path:
+                    screenshot_dark: Path | None = None,
+                    extra_screenshots: list[Path] | None = None) -> Path:
     """Create one template folder and return its path.
 
     Raises TemplateError when an input is bad, the folder exists, or the
@@ -69,10 +70,18 @@ def create_template(templates_dir: Path, aia: Path, metadata: Path,
     if "screenshotDark" in data and screenshot_dark is None:
         raise TemplateError(
             "metadata lists screenshotDark; pass --screenshot-dark")
+    extras = list(extra_screenshots or [])
+    if "screenshots" in data and not extras:
+        raise TemplateError(
+            "metadata lists screenshots; pass --extra-screenshot")
     shot_suffix = _check_image(screenshot, "screenshot")
     thumb_suffix = _check_image(thumbnail, "thumbnail")
     dark_suffix = (_check_image(screenshot_dark, "screenshotDark")
                    if screenshot_dark is not None else None)
+    extra_files: list[tuple[Path, str]] = []
+    for index, shot in enumerate(extras, start=2):
+        suffix = _check_image(shot, f"extra screenshot {index - 1}")
+        extra_files.append((shot, f"screenshot-{index}{suffix}"))
 
     out = templates_dir / name
     if out.exists():
@@ -82,6 +91,8 @@ def create_template(templates_dir: Path, aia: Path, metadata: Path,
     meta["thumbnail"] = "thumbnail" + thumb_suffix
     if dark_suffix is not None:
         meta["screenshotDark"] = "screenshot-dark" + dark_suffix
+    if extra_files:
+        meta["screenshots"] = [name for _, name in extra_files]
     out.mkdir()
     try:
         shutil.copyfile(aia, out / (name + ".zip"))
@@ -89,6 +100,8 @@ def create_template(templates_dir: Path, aia: Path, metadata: Path,
         shutil.copyfile(thumbnail, out / meta["thumbnail"])
         if dark_suffix is not None:
             shutil.copyfile(screenshot_dark, out / meta["screenshotDark"])
+        for shot, out_name in extra_files:
+            shutil.copyfile(shot, out / out_name)
         (out / (name + ".json")).write_text(
             json.dumps(meta, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         issues = mcp.template_issues(out)
@@ -116,11 +129,14 @@ def main(argv: list[str] | None = None) -> int:
                         help="Small preview image")
     parser.add_argument("--screenshot-dark", type=Path,
                         help="Optional dark mode screenshot")
+    parser.add_argument("--extra-screenshot", action="append", type=Path,
+                        default=[], dest="extra_screenshots",
+                        help="Extra gallery screenshot; repeat for more screens")
     args = parser.parse_args(argv)
     try:
         out = create_template(args.templates_dir, args.aia, args.metadata,
                               args.screenshot, args.thumbnail,
-                              args.screenshot_dark)
+                              args.screenshot_dark, args.extra_screenshots)
     except TemplateError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

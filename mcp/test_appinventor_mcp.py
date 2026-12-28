@@ -125,12 +125,14 @@ class McpServerTests(unittest.TestCase):
             "components": ["Button", "Label"], "backend": "TinyDB",
             "monetization": "none", "requires": ["Ads"],
             "appTheme": "light", "screenshotDark": "screenshot-dark.png",
+            "screenshots": ["screen2.png"],
             "version": "1.0.0", "updated": "2026-12-28",
             "languages": ["en"], "license": "CC-BY-4.0",
         }), encoding="utf-8")
         (good / "screenshot.png").write_bytes(PNG_BYTES)
         (good / "thumbnail.png").write_bytes(PNG_BYTES)
         (good / "screenshot-dark.png").write_bytes(PNG_BYTES)
+        (good / "screen2.png").write_bytes(PNG_BYTES)
         write_aia(good / "Good.zip")
         bad = cls.root / mcp.TEMPLATES_REL / "Bad"
         bad.mkdir(parents=True)
@@ -259,6 +261,7 @@ class McpServerTests(unittest.TestCase):
         self.assertEqual(good["minutes"], 30)
         self.assertEqual(good["backend"], "TinyDB")
         self.assertEqual(good["screenshotDark"], "screenshot-dark.png")
+        self.assertEqual(good["screenshots"], ["screen2.png"])
         self.assertEqual(good["languages"], ["en"])
         self.assertEqual(good["license"], "CC-BY-4.0")
         meta = self.root / mcp.TEMPLATES_REL / "BadMeta"
@@ -269,6 +272,7 @@ class McpServerTests(unittest.TestCase):
             "thumbnail": "thumbnail.png", "level": "Expert", "minutes": -5,
             "tags": "one,two", "requires": [""],
             "screenshotDark": "missing-dark.png",
+            "screenshots": ["missing2.png"],
         }), encoding="utf-8")
         (meta / "screenshot.png").write_bytes(PNG_BYTES)
         (meta / "thumbnail.png").write_bytes(PNG_BYTES)
@@ -277,7 +281,8 @@ class McpServerTests(unittest.TestCase):
             bad_meta = mcp.validate_template(self.root, "BadMeta")
             self.assertFalse(bad_meta["ok"])
             joined = " ".join(bad_meta["issues"])
-            for text in ("level", "minutes", "tags", "requires", "screenshotDark"):
+            for text in ("level", "minutes", "tags", "requires", "screenshotDark",
+                         "screenshots"):
                 self.assertIn(text, joined)
         finally:
             for item in meta.iterdir():

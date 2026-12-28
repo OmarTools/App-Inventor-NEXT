@@ -1,0 +1,165 @@
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/wizards/TemplateUploadWizard.java b/appinventor/appengine/src/com/google/appinventor/client/wizards/TemplateUploadWizard.java
+index 2b3b6c4..61759b2 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/wizards/TemplateUploadWizard.java
++++ b/appinventor/appengine/src/com/google/appinventor/client/wizards/TemplateUploadWizard.java
+@@ -911,6 +911,7 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+     public String[] requires = new String[0];
+     public String appTheme = "";
+     public String screenshotDarkStr = "";
++    public String[] screenshots = new String[0];
+     public String version = "";
+     public String updated = "";
+     public String[] languages = new String[0];
+@@ -968,6 +969,7 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+       this.requires = getOptionalStringArray(value, "requires");
+       this.appTheme = getOptionalString(value, "appTheme");
+       this.screenshotDarkStr = getOptionalString(value, "screenshotDark");
++      this.screenshots = getOptionalStringArray(value, "screenshots");
+       this.version = getOptionalString(value, "version");
+       this.updated = getOptionalString(value, "updated");
+       this.languages = getOptionalStringArray(value, "languages");
+@@ -1022,9 +1024,13 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+     private static HTML detailsHtml = new HTML();
+     private static Image image = new Image();
+     private static Button themeToggle = new Button("Dark preview");
++    private static Button prevShot = new Button("Previous screen");
++    private static Button nextShot = new Button("Next screen");
++    private static Label shotCounter = new Label();
+     private static TemplateInfo currentInfo = null;
+     private static String currentHostUrl = "";
+     private static boolean showingDark = false;
++    private static int currentShotIndex = 0;
+     private FlowPanel panel;
+ 
+     static {
+@@ -1039,6 +1045,41 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+           updateImage();
+         }
+       });
++      prevShot.addClickHandler(new ClickHandler() {
++        @Override
++        public void onClick(ClickEvent event) {
++          if (currentShotIndex > 0) {
++            currentShotIndex--;
++            updateImage();
++          }
++        }
++      });
++      nextShot.addClickHandler(new ClickHandler() {
++        @Override
++        public void onClick(ClickEvent event) {
++          if (currentInfo != null
++              && currentShotIndex < lightShots(currentInfo).size() - 1) {
++            currentShotIndex++;
++            updateImage();
++          }
++        }
++      });
++    }
++
++    private static ArrayList<String> lightShots(TemplateInfo info) {
++      ArrayList<String> shots = new ArrayList<String>();
++      if (info == null) {
++        return shots;
++      }
++      if (!info.screenshotStr.equals("")) {
++        shots.add(info.screenshotStr);
++      }
++      for (String shot : info.screenshots) {
++        if (shot != null && !shot.equals("")) {
++          shots.add(shot);
++        }
++      }
++      return shots;
+     }
+ 
+     private static void appendBadge(StringBuilder text, String value) {
+@@ -1055,12 +1096,30 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+       if (currentInfo == null) {
+         return;
+       }
+-      String shot = showingDark ? currentInfo.screenshotDarkStr : currentInfo.screenshotStr;
++      ArrayList<String> shots = lightShots(currentInfo);
++      if (currentShotIndex >= shots.size()) {
++        currentShotIndex = 0;
++      }
++      String shot;
++      if (showingDark && !currentInfo.screenshotDarkStr.equals("")) {
++        shot = currentInfo.screenshotDarkStr;
++      } else if (shots.size() > 0) {
++        shot = shots.get(currentShotIndex);
++      } else {
++        shot = "";
++      }
+       if (!shot.equals("")) {
+         image.setUrl(currentHostUrl + TEMPLATES_ROOT_DIRECTORY + currentInfo.name + "/" + shot);
+       } else {
+         image.setResource(Ode.getImageBundle().appInventorLogo());
+       }
++      boolean pager = shots.size() > 1 && !showingDark;
++      prevShot.setVisible(pager);
++      nextShot.setVisible(pager);
++      shotCounter.setVisible(pager);
++      prevShot.setEnabled(currentShotIndex > 0);
++      nextShot.setEnabled(currentShotIndex < shots.size() - 1);
++      shotCounter.setText(pager ? (currentShotIndex + 1) + " / " + shots.size() : "");
+     }
+ 
+     public TemplateWidget(TemplateInfo info, String hostUrl) {
+@@ -1078,6 +1137,12 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+       panel.add(descriptionHtml);
+       panel.add(detailsHtml);
+       panel.add(image);
++      FlowPanel shotNav = new FlowPanel();
++      shotNav.setStyleName("ode-HorizontalLayout");
++      shotNav.add(prevShot);
++      shotNav.add(shotCounter);
++      shotNav.add(nextShot);
++      panel.add(shotNav);
+       panel.add(themeToggle);
+       SimplePanel wrapper = new SimplePanel();
+       wrapper.getElement().getStyle().setOverflowY(Style.Overflow.SCROLL);
+@@ -1091,6 +1156,7 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+       currentInfo = info;
+       currentHostUrl = hostUrl;
+       showingDark = false;
++      currentShotIndex = 0;
+       title.setText(info.name);
+       subtitle.setText(info.subtitle);
+       descriptionHtml.setHTML(info.description);
+diff --git a/appinventor/appengine/war/templates/README.md b/appinventor/appengine/war/templates/README.md
+index 52a9b70..c2b4454 100644
+--- a/appinventor/appengine/war/templates/README.md
++++ b/appinventor/appengine/war/templates/README.md
+@@ -12,6 +12,7 @@ folder name.
+   <Name>.zip           project export (same format as an .aia file)
+   screenshot.png       main preview image
+   thumbnail.png        small preview image
++  screenshot-2.png     optional extra preview image (any file name works)
+   screenshot-dark.png  optional dark mode preview
+   index.html           optional extra page (existing templates only)
+ ```
+@@ -43,6 +44,7 @@ Optional fields:
+ - `requires`: list of extra needs, such as `Ads`, `Billing`, `Push`.
+ - `appTheme`: `light` or `dark`.
+ - `screenshotDark`: file name of the dark screenshot.
++- `screenshots`: list of extra preview image files, shown after `screenshot`.
+ - `version`: template version text.
+ - `updated`: last update date, for example `2026-12-28`.
+ - `languages`: list of language codes.
+@@ -63,10 +65,14 @@ python tools/make_template.py \
+   --aia path/to/MyApp.aia \
+   --metadata path/to/metadata.json \
+   --screenshot path/to/screenshot.png \
+-  --thumbnail path/to/thumbnail.png
++  --thumbnail path/to/thumbnail.png \
++  --extra-screenshot path/to/screen2.png \
++  --extra-screenshot path/to/screen3.png
+ ```
+ 
+ Add `--screenshot-dark path/to/dark.png` when you have a dark screenshot.
++Repeat `--extra-screenshot` for more preview screens. Skip it when there are no
++extra screens.
+ The tool copies the images, sets the image fields in the JSON file, and runs
+ the template checks. It never overwrites an existing template folder. If a
+ check fails, it removes the new folder and prints the problems.

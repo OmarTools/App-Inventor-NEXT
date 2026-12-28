@@ -85,6 +85,19 @@ class MakeTemplateTests(unittest.TestCase):
         self.assertEqual(meta["screenshotDark"], "screenshot-dark.png")
         self.assertTrue((out / "screenshot-dark.png").is_file())
 
+    def test_create_with_extra_screenshots(self) -> None:
+        second = self.base / "screen2.jpg"
+        third = self.base / "screen3.webp"
+        second.write_bytes(PNG_BYTES)
+        third.write_bytes(PNG_BYTES)
+        out = tool.create_template(self.templates, self.aia, self.metadata,
+                                   self.screenshot, self.thumbnail, None,
+                                   [second, third])
+        meta = json.loads((out / "MyApp.json").read_text(encoding="utf-8"))
+        self.assertEqual(meta["screenshots"], ["screenshot-2.jpg", "screenshot-3.webp"])
+        self.assertTrue((out / "screenshot-2.jpg").is_file())
+        self.assertTrue((out / "screenshot-3.webp").is_file())
+
     def test_cli(self) -> None:
         stdout = io.StringIO()
         with redirect_stdout(stdout):
@@ -131,6 +144,15 @@ class MakeTemplateTests(unittest.TestCase):
         data["screenshotDark"] = "dark.png"
         self.metadata.write_text(json.dumps(data), encoding="utf-8")
         with self.assertRaisesRegex(tool.TemplateError, "--screenshot-dark"):
+            tool.create_template(self.templates, self.aia, self.metadata,
+                                 self.screenshot, self.thumbnail)
+
+    def test_missing_extra_when_metadata_lists_it(self) -> None:
+        data = json.loads(self.metadata.read_text(encoding="utf-8"))
+        data["name"] = "MultiApp"
+        data["screenshots"] = ["screen2.png"]
+        self.metadata.write_text(json.dumps(data), encoding="utf-8")
+        with self.assertRaisesRegex(tool.TemplateError, "--extra-screenshot"):
             tool.create_template(self.templates, self.aia, self.metadata,
                                  self.screenshot, self.thumbnail)
 
