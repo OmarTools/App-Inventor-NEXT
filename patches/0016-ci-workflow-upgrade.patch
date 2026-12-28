@@ -1,0 +1,54 @@
+--- a/.github/workflows/ant.yml
++++ b/.github/workflows/ant.yml
+@@ -1,11 +1,22 @@
+ name: "Java CI"
+ 
+-on: push
++on:
++  push:
++  pull_request:
++  workflow_dispatch:
++
++permissions:
++  contents: read
++
++concurrency:
++  group: ${{ github.workflow }}-${{ github.ref }}
++  cancel-in-progress: true
+ 
+ jobs:
+   build:
+     name: "Build"
+     runs-on: ubuntu-latest
++    timeout-minutes: 90
+     steps:
+       - uses: actions/checkout@v4
+       - name: "Set up JDK 17"
+@@ -17,6 +28,9 @@
+         run: git submodule update --init --recursive
+       - name: "Install 32-bit dependencies"
+         run: sudo apt-get install -y libc6-i386 lib32z1 lib32stdc++6
++      - name: "Validate built-in templates"
++        if: hashFiles('mcp/appinventor_mcp.py') != ''
++        run: python3 mcp/appinventor_mcp.py --root appinventor --check-templates
+       - name: "Make Auth Key"
+         run: ant MakeAuthKey
+         working-directory: appinventor
+@@ -27,10 +41,12 @@
+         run: ant tests
+         working-directory: appinventor
+       - name: "Upload Test Reports to Artifacts"
++        if: always()
+         uses: actions/upload-artifact@v4.0.0
+         with:
+           name: Test Reports
+           path: appinventor/reports
++          if-no-files-found: ignore
+       - name: "Build Companion"
+         run: ant PlayApp
+         working-directory: appinventor
+@@ -39,3 +55,4 @@
+         with:
+           name: MIT AI2 Companion
+           path: appinventor/build/buildserver/MIT AI2 Companion.apk
++          if-no-files-found: ignore

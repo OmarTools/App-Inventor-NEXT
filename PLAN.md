@@ -425,7 +425,7 @@ All items come from reading source and listing bundled jars. No build or test wa
 - [x] Pattern scan for common hard-coded secrets (`AIza...`, `sk-...`, PEM private keys, literal passwords) in appinventor sources found no matches. Good baseline. This was a simple pattern scan, not a full audit.
 
 ### 28. Build, release, and CI
-- [x] Only one workflow, `.github/workflows/ant.yml`. It runs on push only (no PR trigger, no manual dispatch), has no dependency cache, sets JDK 17, runs `MakeAuthKey`, `ant noplay`, `ant tests`, `ant PlayApp`, and uploads reports and the Companion APK. Missing: checkstyle/static analysis, dependency and secret scanning, iOS build, docs build, template validation, and a release/signing dry run.
+- [x] Only one workflow, `.github/workflows/ant.yml`. It runs on push only (no PR trigger, no manual dispatch), has no dependency cache, sets JDK 17, runs `MakeAuthKey`, `ant noplay`, `ant tests`, `ant PlayApp`, and uploads reports and the Companion APK. Missing: checkstyle/static analysis, dependency and secret scanning, iOS build, docs build, template validation, and a release/signing dry run. Upgraded in patch 16 (section 54): PR and manual triggers, read-only permissions, concurrency cancel, timeout, template check step, report upload on failure. Still missing: checkstyle/static analysis, dependency and secret scanning, iOS build, docs build, release dry run.
 - [x] Code shrinking and obfuscation are opt-in. `RunR8` is used only for AAB builds and only when the buildserver starts with `--enable-r8` (`AndroidBuildFactory.enableR8`, default false). APK builds use D8 with no shrinking. Consider enabling R8 by default for AAB and adding an APK/AAB size check in CI.
 - [x] Project size quota exists (`MAX_PROJECT_SIZE` in `YoungAndroidProjectService`) and `FileImporterImpl` caps each asset at `min(maxAssetSizeBytes, storage job size)`. The decompressed-zip cap is still missing (Phase 1 item).
 - [x] No top-level NOTICE file; 31 license files exist under `lib/` for a mix of jars. Add an automated third-party license/NOTICE report.
@@ -639,6 +639,16 @@ Patch: `patches/0015-windows-command-args-copy.patch` (applies cleanly on top of
 - [x] `Execution.execute(File, String[], PrintStream, PrintStream, int)`: calls `CommandLineUtil.forPlatform(...)` and passes the new array to `Runtime.exec`. The caller's `command` array is no longer changed, so later logging or reuse in the caller sees the original values.
 - [x] Checks run: `git apply --check` on patch 15 (pass). `javac -Xlint:all` passes for `CommandLineUtil.java`. A Java test passed 14 checks: equal values on non-Windows with a new array, quote escaping on Windows for args with spaces, single quotes, empty string, plain text, and null, and the input array is unchanged in both modes.
 - [ ] Not checked: `Execution.java` was not compiled (the buildserver needs its full classpath) and no Windows APK build was run. Process argument quoting on Windows is still the same legacy behavior; this patch only stops the in-place change.
+
+### 54. CI workflow upgrade (done in local source tree; saved as a patch)
+Patch: `patches/0016-ci-workflow-upgrade.patch` (applies cleanly on top of batch 15 with `git apply --check`).
+- [x] `.github/workflows/ant.yml`: runs on `push`, `pull_request`, and `workflow_dispatch` (before: push only).
+- [x] Added `permissions: contents: read`, a `concurrency` group per workflow and ref with `cancel-in-progress: true`, and `timeout-minutes: 90` on the build job.
+- [x] New step "Validate built-in templates" runs `python3 mcp/appinventor_mcp.py --root appinventor --check-templates`. It is skipped when `mcp/appinventor_mcp.py` is not in the tree (`hashFiles` check), so an upstream checkout still works.
+- [x] Report upload now runs with `if: always()` so failing test runs still upload `appinventor/reports`. Both artifact steps use `if-no-files-found: ignore`, so a failed build does not add a second error for a missing file.
+- [x] No cache step was added: this Ant build uses jars checked in under `appinventor/lib/` and has no, for example, Gradle or npm download step to cache.
+- [x] Checks run: `git apply --check` on patch 16 (pass). The new YAML parses with PyYAML; a script checked the three triggers, permissions, concurrency, timeout, the 11 step names, and the `always()` condition on the report upload.
+- [ ] Not run: the GitHub Actions job itself (the full `ant` build is not possible on this machine). Checkstyle, dependency and secret scanning, iOS build, and docs build are still open.
 
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
