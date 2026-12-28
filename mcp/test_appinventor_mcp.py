@@ -69,6 +69,7 @@ class McpServerTests(unittest.TestCase):
         runtime.mkdir(parents=True)
         (runtime / "TestButton.java").write_text(COMPONENT_JAVA, encoding="utf-8")
         (runtime / "Helper.java").write_text("class Helper {}", encoding="utf-8")
+        (runtime / "Form.java").write_text("class Form {}", encoding="utf-8")
         blocks = cls.root / mcp.BLOCKS_REL
         blocks.mkdir(parents=True)
         (blocks / "control.js").write_text(
@@ -108,6 +109,53 @@ class McpServerTests(unittest.TestCase):
         write_aia(cls.aia)
         cls.bad_aia = Path(cls.tempdir.name) / "bad.aia"
         write_aia(cls.bad_aia, {"../evil.txt": "x"})
+        ext_dir = cls.root / "extensions"
+        ext_dir.mkdir(parents=True)
+        with zipfile.ZipFile(ext_dir / "TestExt.aix", "w") as archive:
+            archive.writestr("com.example.test/extension.properties", "type=external\n")
+            archive.writestr("com.example.test/classes.jar", b"jar")
+            archive.writestr("com.example.test/components.json", json.dumps([
+                {
+                    "name": "TestExt", "type": "com.example.test.TestExt", "version": "2",
+                    "helpString": "An <b>extension</b>.", "methods": [{"name": "A"}],
+                    "blockProperties": [{"name": "P"}, {"name": "Q"}],
+                    "events": [{"name": "E"}],
+                },
+                {
+                    "name": "Second", "type": "com.example.test.Second", "version": "1",
+                    "helpString": "", "methods": [], "properties": [], "events": [],
+                },
+            ]))
+            archive.writestr("com.example.test/files/component_build_info.json",
+                             json.dumps([{"permissions": ["android.permission.CAMERA"]}]))
+        (ext_dir / "Broken.aix").write_bytes(b"not a zip")
+        cls.good_project = Path(cls.tempdir.name) / "GoodProject"
+        (cls.good_project / "youngandroidproject").mkdir(parents=True)
+        (cls.good_project / "youngandroidproject" / "project.properties").write_text(
+            "main=appinventor.ai_test.Screen1\nname=GoodProject\nassets=../assets\n"
+            "source=../src\nbuild=../build\n", encoding="utf-8")
+        project_src = cls.good_project / "src" / "appinventor" / "ai_test"
+        project_src.mkdir(parents=True)
+        (project_src / "Screen1.scm").write_text(
+            "#|\n$JSON\n" + json.dumps({
+                "Source": "Form",
+                "Properties": {
+                    "$Name": "Screen1", "$Type": "Form",
+                    "$Components": [
+                        {"$Name": "TestButton1", "$Type": "TestButton"},
+                        {"$Name": "Mystery1", "$Type": "Mystery"},
+                    ],
+                },
+            }) + "\n|#\n", encoding="utf-8")
+        (project_src / "Screen1.bky").write_text(
+            '<xml><block type="TestButton1_Click"><block type="TestButton1_DoClick"/></block></xml>',
+            encoding="utf-8")
+        (cls.good_project / "assets").mkdir()
+        (cls.good_project / "assets" / "hello.txt").write_text("hi", encoding="utf-8")
+        cls.bad_project = Path(cls.tempdir.name) / "BadProject"
+        (cls.bad_project / "src").mkdir(parents=True)
+        (cls.bad_project / "src" / "Screen1.scm").write_text("broken", encoding="utf-8")
+        (cls.bad_project / "src" / "Screen1.bky").write_text("<xml><block", encoding="utf-8")
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -180,6 +228,51 @@ class McpServerTests(unittest.TestCase):
         with self.assertRaises(mcp.ToolError):
             mcp.search_docs(self.root, "")
 
+    def test_list_extensions(self) -> None:
+        result = mcp.list_extensions(self.root)
+        self.assertEqual(result["count"], 2)
+        by_path = {e["path"]: e for e in result["extensions"]}
+        good = by_path["extensions/TestExt.aix"]
+        self.assertTrue(good["ok"], good["issues"])
+        self.assertEqual(good["permissions"], ["android.permission.CAMERA"])
+        comps = {c["name"]: c for c in good["components"]}
+        self.assertEqual(comps["TestExt"]["type"], "com.example.test.TestExt")
+        self.assertEqual(comps["TestExt"]["version"], "2")
+        self.assertEqual(comps["TestExt"]["description"], "An extension.")
+        self.assertEqual(comps["TestExt"]["methods"], 1)
+        self.assertEqual(comps["TestExt"]["properties"], 2)
+        self.assertEqual(comps["TestExt"]["events"], 1)
+        self.assertFalse(by_path["extensions/Broken.aix"]["ok"])
+        self.assertIn("extensions/Broken.aix", result["failed"])
+        self.assertEqual(mcp.list_extensions(self.root, query="Second")["count"], 1)
+        sub = mcp.list_extensions(self.root, directory="extensions", limit=1)
+        self.assertEqual(sub["count"], 2)
+        self.assertEqual(len(sub["extensions"]), 1)
+        with self.assertRaises(mcp.ToolError):
+            mcp.list_extensions(self.root, directory="../")
+        with self.assertRaises(mcp.ToolError):
+            mcp.list_extensions(self.root, directory="missing")
+
+    def test_validate_project_dir(self) -> None:
+        result = mcp.validate_project_dir(self.root, str(self.good_project))
+        self.assertTrue(result["ok"], result["issues"])
+        self.assertEqual(result["properties"]["main"], "appinventor.ai_test.Screen1")
+        self.assertEqual(result["components"], ["Form", "Mystery", "TestButton"])
+        self.assertEqual(result["unknown_components"], ["Mystery"])
+        self.assertEqual(result["block_count"], 2)
+        self.assertEqual(result["blocks_files"], ["src/appinventor/ai_test/Screen1.bky"])
+        self.assertEqual(result["assets"], ["hello.txt"])
+        self.assertEqual(result["screens"], ["src/appinventor/ai_test/Screen1.scm"])
+        bad = mcp.validate_project_dir(self.root, str(self.bad_project))
+        self.assertFalse(bad["ok"])
+        joined = " ".join(bad["issues"])
+        self.assertIn("project.properties", joined)
+        self.assertIn("assets directory", joined)
+        self.assertIn("could not parse", joined)
+        self.assertIn("invalid XML", joined)
+        with self.assertRaises(mcp.ToolError):
+            mcp.validate_project_dir(self.root, str(self.good_project) + "_missing")
+
     @unittest.skipUnless(os.environ.get("APP_INVENTOR_ROOT"), "needs APP_INVENTOR_ROOT")
     def test_real_source(self) -> None:
         real_root = Path(os.environ["APP_INVENTOR_ROOT"])
@@ -188,6 +281,8 @@ class McpServerTests(unittest.TestCase):
         self.assertTrue(all(t["ok"] for t in templates["templates"]))
         docs = mcp.search_docs(real_root, "Button")
         self.assertGreater(docs["count"], 0)
+        extensions = mcp.list_extensions(real_root)
+        self.assertGreater(extensions["count"], 0)
         purr = real_root / "appengine/war/templates/HelloPurr/HelloPurr.zip"
         if purr.is_file():
             info = mcp.inspect_aia(str(purr))
@@ -195,6 +290,14 @@ class McpServerTests(unittest.TestCase):
             self.assertIn("Button", info["components"])
             self.assertIn("Sound", info["components"])
             self.assertGreater(info["block_count"], 0)
+            extracted = Path(self.tempdir.name) / "HelloPurrExtracted"
+            with zipfile.ZipFile(purr) as archive:
+                archive.extractall(extracted)
+            project = mcp.validate_project_dir(real_root, str(extracted))
+            self.assertTrue(project["ok"], project["issues"])
+            self.assertIn("Button", project["components"])
+            self.assertIn("Form", project["components"])
+            self.assertEqual(project["unknown_components"], [])
 
     def test_stdio_protocol(self) -> None:
         proc = subprocess.run(
@@ -210,22 +313,31 @@ class McpServerTests(unittest.TestCase):
                             "params": {"name": "inspect_aia",
                                        "arguments": {"path": str(self.aia)}}}),
                 json.dumps({"jsonrpc": "2.0", "id": 5, "method": "tools/call",
+                            "params": {"name": "list_extensions", "arguments": {}}}),
+                json.dumps({"jsonrpc": "2.0", "id": 6, "method": "tools/call",
+                            "params": {"name": "validate_project_dir",
+                                       "arguments": {"path": str(self.good_project)}}}),
+                json.dumps({"jsonrpc": "2.0", "id": 7, "method": "tools/call",
                             "params": {"name": "bogus", "arguments": {}}}),
-                json.dumps({"jsonrpc": "2.0", "id": 6, "method": "unknown/method"}),
+                json.dumps({"jsonrpc": "2.0", "id": 8, "method": "unknown/method"}),
             ]) + "\n",
             capture_output=True, text=True, timeout=30,
             env={**os.environ, "PYTHONIOENCODING": "utf-8"},
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         responses = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
-        self.assertEqual([r["id"] for r in responses], [1, 2, 3, 4, 5, 6])
+        self.assertEqual([r["id"] for r in responses], [1, 2, 3, 4, 5, 6, 7, 8])
         self.assertEqual(responses[0]["result"]["serverInfo"]["name"], mcp.SERVER_NAME)
         tool_names = [t["name"] for t in responses[1]["result"]["tools"]]
         self.assertIn("inspect_aia", tool_names)
+        self.assertIn("list_extensions", tool_names)
+        self.assertIn("validate_project_dir", tool_names)
         self.assertIn("Good", responses[2]["result"]["content"][0]["text"])
         self.assertIn("Screen1.scm", responses[3]["result"]["content"][0]["text"])
-        self.assertTrue(responses[4]["result"]["isError"])
-        self.assertEqual(responses[5]["error"]["code"], -32601)
+        self.assertIn("TestExt.aix", responses[4]["result"]["content"][0]["text"])
+        self.assertIn("TestButton", responses[5]["result"]["content"][0]["text"])
+        self.assertTrue(responses[6]["result"]["isError"])
+        self.assertEqual(responses[7]["error"]["code"], -32601)
 
 
 if __name__ == "__main__":

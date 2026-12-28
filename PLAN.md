@@ -450,7 +450,8 @@ All items come from reading source and listing bundled jars. No build or test wa
 - [x] Decision: yes. An MCP server gives AI tools grounded, read-only facts from the source instead of guesses.
 - [x] Implemented v0.1 in `mcp/appinventor_mcp.py`: Python standard library only, MCP over stdio, protocol version 2024-11-05. Tools: `list_components`, `get_component_docs` (includes inherited members), `search_blocks`, `list_templates`, `validate_template`, `inspect_aia`. CLI option `--check-templates` for CI.
 - [x] Tests in `mcp/test_appinventor_mcp.py` (6 tests) pass. Real-source runs: all 12 built-in templates pass checks; component, docs, and block lookups work.
-- [ ] P2 MCP tools: docs search over `docs/markdown`, `list_extensions`, project directory check, template-based project creation, and build submission through the buildserver API.
+- [x] P2 MCP tools done: docs search over `docs/markdown` (v0.2), `list_extensions`, and project directory check (v0.3).
+- [ ] P2 MCP tools still open: template-based project creation and build submission through the buildserver API.
 - [ ] Safety for write tools: opt-in flag, path sandbox inside one project folder, no secrets in output, audit log.
 
 ### 32. License and trademark check
@@ -508,7 +509,8 @@ Patch: `patches/0003-open-redirect-fix.patch` (applies cleanly on top of batch 2
 - [x] Added `search_docs` tool: case-insensitive search over `docs/markdown/**/*.md`, returns file, line, and a short snippet (max 3 hits per file, default limit 10).
 - [x] `inspect_aia` now parses each screen `.scm` `$JSON` block and returns a sorted `components` list (from `$Type` values) and a `block_count` from `.bky` files. Unparsable screens are reported as issues.
 - [x] Tests: 8 tests pass, including an optional real-source test (`APP_INVENTOR_ROOT`): all 12 templates pass, docs search works, and `HelloPurr.zip` returns components `[Button, Form, Sound]` with 4 blocks.
-- [ ] Next MCP ideas: project directory check, extension listing, MCP resources for component docs, optional write tools with limits.
+- [x] Next MCP ideas done in v0.3: project directory check and extension listing (see section 46).
+- [ ] MCP ideas still open: MCP resources for component docs, optional write tools with limits.
 
 ### 39. Implementation batch 4 (done in local source tree; saved as a patch)
 Patch: `patches/0004-build-receive-and-token-hardening.patch` (applies cleanly on top of batch 3 with `git apply --check`).
@@ -568,6 +570,14 @@ Patch: `patches/0010-manifest-allowbackup-and-escape.patch` (applies cleanly on 
 - [x] `cleanName` (app name and version name) and the project-name fallback label now use `XmlEscape.escapeAttribute`. Before, a quote or `<` in the app name could break the generated `AndroidManifest.xml`. `cleanName` still turns `&` into `and` for app and version names.
 - [x] Check run: `javac` passes for `XmlEscape.java`; a Java test escapes a string with all five special characters, an emoji, and a control character, then parses the result with the JDK XML parser and gets the expected attribute value back. Null returns an empty string.
 - [ ] Not checked: `CreateManifest` was not compiled (full buildserver build needs the full toolchain and Android SDK), and no APK was built. Android 12+ device-to-device transfer may still copy data with `allowBackup=false`; strict `dataExtractionRules` needs build resource files. Cleartext HTTP stays allowed for now (`network_security_config`); changing it breaks existing apps that use `http://` URLs.
+
+### 46. MCP server v0.3: extensions and project folders (done and pushed)
+- [x] `list_extensions`: finds `.aix` files under the source root, skipping `.git`, `node_modules`, `build`, `dist`, `.gradle`, `__pycache__`. Optional `directory` (must be inside the source root), `query` (path, component name, type, description), and `limit` (1..500, default 100).
+- [x] Each `.aix` result shows: path, size, ok flag, issues, components (name, type, version, description, method/property/event counts), and Android permissions from `component_build_info.json`. Checks: unsafe zip paths, total size cap, `classes.jar`, `extension.properties` (type must be `external` when set), `components.json` or `component.json` present and valid JSON. Bad zip files become issues, not crashes.
+- [x] `validate_project_dir`: checks an unpacked project folder. Checks: `youngandroidproject/project.properties` exists and has `main=`, source and assets folders exist, at least one screen `.scm` exists, each `.scm` `$JSON` block parses, each `.bky` file is valid XML, and file count and size stay under limits (5000 files, 200 MB). Returns properties, screens, components, `unknown_components` (types not found in the runtime source, e.g. extension components), block count, assets, file count, and total bytes.
+- [x] Tool schemas, `call_tool`, server instructions, and `VERSION = "0.3.0"` updated. `mcp/README.md` updated.
+- [x] Tests: 10 tests pass, including real-source checks. Real source: `list_extensions` finds 17 `.aix` files (3 are test fixtures that fail checks on purpose, e.g. `Bad-Extension.aix`); `validate_project_dir` on extracted `HelloPurr.zip` returns ok, components `[Button, Form, Sound]`, no unknown components, 4 blocks, assets `[kitty.png, meow.mp3]`. Template check still passes (12/12). 
+- [x] Not run: MCP client UI (Claude Desktop, VS Code, and others); only stdio JSON-RPC tests were run. Extension scanning covers `.aix` files only; there is no extension component source in this snapshot.
 
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).

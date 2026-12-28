@@ -13,10 +13,11 @@ import json
 import os
 import re
 import sys
+import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
-VERSION = "0.1.0"
+VERSION = "0.3.0"
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "app-inventor-next"
 RUNTIME_REL = Path("components/src/com/google/appinventor/components/runtime")
@@ -25,7 +26,9 @@ MESSAGES_REL = Path("blocklyeditor/src/msg/ai_blockly/messages.json")
 BLOCKS_REL = Path("blocklyeditor/src/blocks")
 DOCS_REL = Path("docs/markdown")
 MAX_ZIP_BYTES = 200 * 1024 * 1024
+MAX_PROJECT_FILES = 5000
 TEMPLATE_FIELDS = ("name", "subtitle", "description", "screenshot", "thumbnail")
+SKIP_DIRS = {".git", "node_modules", "build", "dist", ".gradle", "__pycache__"}
 
 
 class ToolError(Exception):
@@ -445,6 +448,252 @@ def search_docs(root: Path | None, query: str, limit: int = 10) -> dict:
     return {"query": query, "count": len(matches), "matches": matches}
 
 
+def _load_json_member(archive: zipfile.ZipFile, name: str, max_bytes: int = 5 * 1024 * 1024) -> object:
+    with archive.open(name) as handle:
+        raw = handle.read(max_bytes)
+    return json.loads(raw.decode("utf-8", errors="replace"))
+
+
+def _inspect_aix_file(path: Path, root: Path) -> dict:
+    """Read one .aix extension archive. Return a summary and any issues."""
+    entry: dict = {
+        "path": path.relative_to(root).as_posix(),
+        "ok": True,
+        "issues": [],
+        "size_bytes": path.stat().st_size,
+        "components": [],
+        "permissions": [],
+    }
+    issues: list[str] = []
+    permissions: set[str] = set()
+    components: list[dict] = []
+    try:
+        with zipfile.ZipFile(path) as archive:
+            issues.extend(_check_aia_entries(archive))
+            names = set(archive.namelist())
+            if not any(n.endswith("classes.jar") for n in names):
+                issues.append("missing classes.jar")
+            prop_names = sorted(n for n in names if n.endswith("extension.properties"))
+            if not prop_names:
+                issues.append("missing extension.properties")
+            for prop_name in prop_names:
+                raw = archive.read(prop_name)[:4096].decode("utf-8", errors="replace")
+                props: dict[str, str] = {}
+                for line in raw.splitlines():
+                    line = line.strip()
+                    if not line or line.startswith("#") or "=" not in line:
+                        continue
+                    key, value = line.split("=", 1)
+                    props[key.strip()] = value.strip()
+                if props.get("type") and props["type"] != "external":
+                    issues.append(f"unexpected extension type in {prop_name}: {props['type']}")
+            json_names = sorted(n for n in names
+                                if n == "components.json" or n.endswith("/components.json"))
+            if not json_names:
+                json_names = sorted(n for n in names
+                                    if n == "component.json" or n.endswith("/component.json"))
+            if not json_names:
+                issues.append("missing components.json or component.json")
+            for json_name in json_names:
+                try:
+                    parsed = _load_json_member(archive, json_name)
+                except (ValueError, json.JSONDecodeError, OSError) as exc:
+                    issues.append(f"invalid JSON in {json_name}: {exc}")
+                    continue
+                items = parsed if isinstance(parsed, list) else [parsed]
+                for item in items:
+                    if not isinstance(item, dict):
+                        continue
+                    props_count = item.get("blockProperties")
+                    if props_count is None:
+                        props_count = item.get("properties")
+                    components.append({
+                        "name": str(item.get("name", "")),
+                        "type": str(item.get("type", "")),
+                        "version": str(item.get("version", "")),
+                        "description": _clean_text(str(item.get("helpString", "") or "")),
+                        "methods": len(item.get("methods") or []),
+                        "properties": len(props_count or []),
+                        "events": len(item.get("events") or []),
+                    })
+            for info_name in sorted(n for n in names
+                                    if n.endswith("component_build_info.json")
+                                    or n.endswith("component_build_infos.json")):
+                try:
+                    parsed = _load_json_member(archive, info_name)
+                except (ValueError, json.JSONDecodeError, OSError):
+                    continue
+                info_items = parsed if isinstance(parsed, list) else [parsed]
+                for info in info_items:
+                    if not isinstance(info, dict):
+                        continue
+                    for perm in info.get("permissions") or []:
+                        if isinstance(perm, str) and perm:
+                            permissions.add(perm)
+    except zipfile.BadZipFile:
+        issues.append("not a valid .aix/zip file")
+    except OSError as exc:
+        issues.append(f"cannot read file: {exc}")
+    entry["issues"] = issues
+    entry["ok"] = not issues
+    entry["components"] = components
+    entry["permissions"] = sorted(permissions)
+    return entry
+
+
+def list_extensions(root: Path | None, directory: str | None = None,
+                     query: str | None = None, limit: int = 100) -> dict:
+    """Find .aix extension files under the source root and summarize them."""
+    root = _require_root(root)
+    start = root.resolve()
+    if directory:
+        candidate = (start / directory).resolve()
+        try:
+            candidate.relative_to(start)
+        except ValueError as exc:
+            raise ToolError("Directory must be inside the App Inventor source root.") from exc
+        if not candidate.is_dir():
+            raise ToolError(f"Directory not found: {directory}")
+        start = candidate
+    query_l = (query or "").strip().lower()
+    limit = max(1, min(int(limit), 500))
+    aix_files: list[Path] = []
+    for dirpath, dirnames, filenames in os.walk(start):
+        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+        for filename in sorted(filenames):
+            if filename.lower().endswith(".aix"):
+                aix_files.append(Path(dirpath) / filename)
+    results: list[dict] = []
+    total = 0
+    for aix_file in aix_files:
+        item = _inspect_aix_file(aix_file, root.resolve())
+        if query_l:
+            haystack = [item["path"]]
+            for comp in item["components"]:
+                haystack.extend([comp["name"], comp["type"], comp["description"]])
+            if not any(query_l in text.lower() for text in haystack):
+                continue
+        total += 1
+        if len(results) < limit:
+            results.append(item)
+    return {
+        "count": total,
+        "extensions": results,
+        "failed": [r["path"] for r in results if not r["ok"]],
+    }
+
+
+def _runtime_component_names(root: Path) -> set[str]:
+    names: set[str] = set()
+    runtime_dir = root / RUNTIME_REL
+    if runtime_dir.is_dir():
+        for java_file in runtime_dir.rglob("*.java"):
+            names.add(java_file.stem)
+    return names
+
+
+def validate_project_dir(root: Path | None, path_str: str) -> dict:
+    """Check an unpacked project folder (youngandroidproject, src, assets)."""
+    root = _require_root(root)
+    project_dir = Path(path_str)
+    if not project_dir.is_dir():
+        raise ToolError(f"Project directory not found: {path_str}")
+    project_dir = project_dir.resolve()
+    issues: list[str] = []
+    files: list[Path] = []
+    total_bytes = 0
+    for dirpath, dirnames, filenames in os.walk(project_dir):
+        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+        for filename in sorted(filenames):
+            fp = Path(dirpath) / filename
+            if fp.is_symlink():
+                continue
+            try:
+                total_bytes += fp.stat().st_size
+            except OSError:
+                continue
+            files.append(fp)
+    if len(files) > MAX_PROJECT_FILES:
+        issues.append(f"too many files in project: {len(files)} (limit {MAX_PROJECT_FILES})")
+        files = files[:MAX_PROJECT_FILES]
+    if total_bytes > MAX_ZIP_BYTES:
+        issues.append(f"project is too large: {total_bytes} bytes")
+    properties: dict[str, str] = {}
+    properties_file = project_dir / "youngandroidproject" / "project.properties"
+    if not properties_file.is_file():
+        issues.append("missing youngandroidproject/project.properties")
+    else:
+        raw = properties_file.read_text(encoding="utf-8", errors="replace")[:65536]
+        for line in raw.splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            properties[key.strip()] = value.strip()
+        if not properties.get("main"):
+            issues.append("project.properties has no main= entry")
+    base = project_dir / "youngandroidproject"
+    source_dir = (base / (properties.get("source") or "../src")).resolve()
+    assets_dir = (base / (properties.get("assets") or "../assets")).resolve()
+    for label, folder in (("source", source_dir), ("assets", assets_dir)):
+        if not folder.is_dir():
+            issues.append(f"{label} directory not found: {folder.name}")
+    screens = [f for f in files if f.suffix == ".scm"]
+    blocks_files = [f for f in files if f.suffix == ".bky"]
+    if not screens:
+        issues.append("no screen (.scm) files found")
+    component_types: set[str] = set()
+    screen_list: list[str] = []
+    for screen in screens:
+        screen_list.append(screen.relative_to(project_dir).as_posix())
+        raw = screen.read_text(encoding="utf-8", errors="replace")[:2 * 1024 * 1024]
+        data = _parse_scm(raw)
+        if data is None:
+            issues.append(f"could not parse screen file: {screen.relative_to(project_dir).as_posix()}")
+        else:
+            _collect_component_types(data, component_types)
+    block_count = 0
+    block_list: list[str] = []
+    for block_file in blocks_files:
+        rel = block_file.relative_to(project_dir).as_posix()
+        block_list.append(rel)
+        raw = block_file.read_text(encoding="utf-8", errors="replace")[:5 * 1024 * 1024]
+        try:
+            tree = ET.fromstring(raw)
+        except ET.ParseError:
+            issues.append(f"invalid XML in block file: {rel}")
+            continue
+        block_count += sum(1 for el in tree.iter() if el.tag == "block" and el.get("type"))
+    known = _runtime_component_names(root)
+    unknown: list[str] = []
+    if known:
+        unknown = sorted(c for c in component_types if c not in known)
+    assets: list[str] = []
+    if assets_dir.is_dir():
+        try:
+            assets_dir.relative_to(project_dir)
+            inside_assets = True
+        except ValueError:
+            inside_assets = False
+        if inside_assets:
+            assets = sorted(f.relative_to(assets_dir).as_posix()
+                            for f in files if assets_dir in f.parents)
+    return {
+        "path": str(project_dir),
+        "ok": not issues,
+        "issues": issues,
+        "properties": properties,
+        "screens": sorted(screen_list),
+        "components": sorted(component_types),
+        "unknown_components": unknown,
+        "block_count": block_count,
+        "blocks_files": sorted(block_list),
+        "assets": assets,
+        "file_count": len(files),
+        "total_bytes": total_bytes,
+    }
+
+
 def inspect_aia(path_str: str) -> dict:
     path = Path(path_str)
     if not path.is_file():
@@ -559,6 +808,27 @@ TOOLS = [
         },
     },
     {
+        "name": "list_extensions",
+        "description": "Find .aix extension files in the source tree and read their component names, versions, member counts, and Android permissions.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "directory": {"type": "string", "description": "Optional subfolder of the source root to search."},
+                "query": {"type": "string", "description": "Optional text to match in path, component name, type, or description."},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100},
+            },
+        },
+    },
+    {
+        "name": "validate_project_dir",
+        "description": "Check an unpacked App Inventor project folder: project.properties, screen files, block files, assets, and component types.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"path": {"type": "string", "description": "Path to the project folder."}},
+            "required": ["path"],
+        },
+    },
+    {
         "name": "inspect_aia",
         "description": "Inspect and validate an exported .aia project zip file, including components and block count.",
         "inputSchema": {
@@ -584,6 +854,10 @@ def call_tool(root: Path | None, name: str, arguments: dict) -> dict:
         return validate_template(root, args.get("name", ""))
     if name == "search_docs":
         return search_docs(root, args.get("query", ""), int(args.get("limit", 10)))
+    if name == "list_extensions":
+        return list_extensions(root, args.get("directory"), args.get("query"), int(args.get("limit", 100)))
+    if name == "validate_project_dir":
+        return validate_project_dir(root, args.get("path", ""))
     if name == "inspect_aia":
         return inspect_aia(args.get("path", ""))
     raise ToolError(f"Unknown tool: {name}")
@@ -600,7 +874,7 @@ def handle_message(root: Path | None, message: dict) -> dict | None:
             "protocolVersion": PROTOCOL_VERSION,
             "capabilities": {"tools": {"listChanged": False}},
             "serverInfo": {"name": SERVER_NAME, "version": VERSION},
-            "instructions": "Read-only tools for App Inventor-NEXT components, blocks, templates, and .aia files.",
+            "instructions": "Read-only tools for App Inventor-NEXT components, blocks, extensions, templates, docs, .aia files, and project folders.",
         }
     elif method == "ping":
         result = {}

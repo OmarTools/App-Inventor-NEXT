@@ -13,7 +13,8 @@ instead of guessing:
 - docs and annotated methods of one component
 - Blockly block ids and message strings
 - built-in templates and their file checks
-- `.aia` project files and project properties
+- `.aix` extension files, their components, and Android permissions
+- `.aia` project files, unpacked project folders, and project properties
 
 The server is read-only. It does not change projects, start builds, or call
 the server. Write tools can be added later behind clear limits.
@@ -51,6 +52,8 @@ Example client setup (adjust paths):
 | `list_templates` | none | List templates and show checks. |
 | `validate_template` | `name` | Check one template folder. |
 | `search_docs` | `query`, optional `limit` | Search Markdown docs in `docs/markdown`. |
+| `list_extensions` | optional `directory`, `query`, `limit` | Find `.aix` files in the source tree. Show components, versions, member counts, permissions, and file issues. |
+| `validate_project_dir` | `path` | Check an unpacked project folder: properties, screens, blocks, assets, and component types. |
 | `inspect_aia` | `path` | Check an exported `.aia` file, list its components, and count blocks. |
 
 ## Template check (CI)
