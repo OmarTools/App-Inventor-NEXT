@@ -484,8 +484,8 @@ Patch: `patches/0001-security-and-correctness-fixes.patch` (applies cleanly with
 - [x] Repo contains the plan, license review, branding notes, MCP server and tests, and patch files. The 759 MB upstream snapshot is not uploaded yet.
 - [x] Rename + MCP + patch are pushed in separate commits.
 - [x] Next patch batch done: see section 36 (CORS, headers, cookies, zip import limits, REST token checks).
-- [ ] Still open: old log4j/keyczar removal, `HttpOnly` cookie flag (needs an asset-token flow first).
-- [ ] CI workflow for MCP tests and template check.
+- [~] Still open: keyczar 0.66 replacement (log4j 1.2.16 is already replaced by reload4j in patch 26, section 65), move server logging to Log4j 2.x or Logback, and the `HttpOnly` cookie flag (needs an asset-token flow first).
+- [x] CI workflow for MCP tests and template check: `.github/workflows/mcp-tests.yml` in this repo runs the MCP tests and `python tools/test_make_template.py`. Patch 16 (section 54) adds a `Validate built-in templates` step to the source `.github/workflows/ant.yml`; it runs `python3 mcp/appinventor_mcp.py --root appinventor --check-templates` when `mcp/` is present in the source checkout. GitHub Actions itself was not run here (no source tree in this repo).
 - [ ] Decide whether to import the full upstream source into the repository (about 759 MB; largest jar 79 MB).
 
 ### 36. Implementation batch 2 (done in local source tree; saved as a patch)
@@ -513,7 +513,7 @@ Patch: `patches/0003-open-redirect-fix.patch` (applies cleanly on top of batch 2
 - [x] Next MCP ideas done in v0.3: project directory check and extension listing (see section 46).
 - [x] MCP resources for component docs, templates, and docs done in v0.4 (see section 47).
 - [x] Optional write tool with limits done in v0.5: `create_project_from_template` (see section 48).
-- [ ] MCP ideas still open: build submission through the buildserver API, more write tools with the same safety rules.
+- [x] Build submission through the buildserver API is done in MCP v0.6 (section 60). Still open: more write tools with the same safety rules.
 
 ### 39. Implementation batch 4 (done in local source tree; saved as a patch)
 Patch: `patches/0004-build-receive-and-token-hardening.patch` (applies cleanly on top of batch 3 with `git apply --check`).
@@ -925,6 +925,11 @@ Patch: `patches/0049-template-variant-field.patch` (applies cleanly with `git ap
 - [x] `TemplateUploadWizard.TemplateInfo` parses `variant`; the gallery search matches it and shows it as a badge. `javac` against the GWT user jar reports zero errors in `TemplateUploadWizard.java`.
 - [x] Checks run: `python mcp/test_appinventor_mcp.py` with `APP_INVENTOR_ROOT` (16 tests pass, including good and bad `variant` values); `python tools/test_make_template.py` (10 tests pass, including CLI `--variant Complete`); `python mcp/appinventor_mcp.py --check-templates` (12 templates, 0 failures); `python mcp/appinventor_mcp.py --version` prints `0.10.0`; `git apply --check` on patch 49 (pass).
 - [ ] Not run: full `ant` build, GWT browser compile, and browser tests. No real Starter/Complete template folder pairs were added yet; the field is ready for them.
+
+### 90. Plan status cleanup
+- [x] Updated section 35: log4j 1.2.16 removal is done (patch 26, section 65); keyczar 0.66, server logging migration, and the `HttpOnly` cookie flag are still open. Marked the CI workflow item done: this repo runs MCP and authoring-tool tests in `.github/workflows/mcp-tests.yml`, and patch 16 adds the template check step to the source `ant.yml` when `mcp/` is present. Marked MCP build submission done (v0.6, section 60); more write tools remain open.
+- [x] Checked the open items in sections 80, 86, 87, and 89. They still describe real remaining work (CI on real source, buildserver template build, true New Project tab layout, translations, Starter/Complete folders).
+- [ ] Still open in the plan: Starter and Complete template folders, template QA and localization, keyczar replacement, Guava 20/GWT client upgrade, `HttpOnly` cookie flow, and the larger UI, component, backend, and CI items.
 
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
