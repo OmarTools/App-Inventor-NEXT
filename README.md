@@ -36,6 +36,7 @@ git apply /path/to/App-Inventor-NEXT/patches/*.patch
 | `PLAN.md` | Findings from the audit, plus phases 8 and 9 (security, MCP, license, first fixes). |
 | `patches/` | Patches for the upstream App Inventor source tree. |
 | `mcp/` | Dependency-free MCP server, tests, and setup notes. |
+| `tools/` | Template authoring tool and its tests. |
 | `docs/` | License and trademark review, branding scope. |
 | `LICENSE` / `NOTICE` | Apache License 2.0 and fork attribution. |
 

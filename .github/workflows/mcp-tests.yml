@@ -4,10 +4,12 @@ on:
   push:
     paths:
       - "mcp/**"
+      - "tools/**"
       - ".github/workflows/mcp-tests.yml"
   pull_request:
     paths:
       - "mcp/**"
+      - "tools/**"
   workflow_dispatch:
 
 permissions:
@@ -23,3 +25,5 @@ jobs:
           python-version: "3.12"
       - name: Run MCP server tests
         run: python mcp/test_appinventor_mcp.py
+      - name: Run template authoring tool tests
+        run: python tools/test_make_template.py

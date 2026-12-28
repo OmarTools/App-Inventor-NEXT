@@ -1,0 +1,109 @@
+diff --git a/appinventor/appengine/war/templates/README.md b/appinventor/appengine/war/templates/README.md
+new file mode 100644
+index 0000000..52a9b70
+--- /dev/null
++++ b/appinventor/appengine/war/templates/README.md
+@@ -0,0 +1,103 @@
++# Built-in templates
++
++Each folder here is one template that appears in the App Inventor-NEXT
++template list. Keep folder names stable; existing projects and links use the
++folder name.
++
++## Folder layout
++
++```
++<Name>/
++  <Name>.json          template metadata
++  <Name>.zip           project export (same format as an .aia file)
++  screenshot.png       main preview image
++  thumbnail.png        small preview image
++  screenshot-dark.png  optional dark mode preview
++  index.html           optional extra page (existing templates only)
++```
++
++Screenshots and thumbnails must be PNG, JPEG, GIF, or WebP. Each image must be
++under 10 MB and no more than 10000 pixels on a side. Use a clear screenshot
++that shows the real app screen.
++
++## Metadata (`<Name>.json`)
++
++Required text fields (non-empty strings):
++
++- `name`: must match the folder name.
++- `subtitle`: one short line.
++- `description`: short text or safe HTML.
++- `screenshot`: file name of the main screenshot.
++- `thumbnail`: file name of the thumbnail.
++
++Optional fields:
++
++- `id`: stable text id.
++- `category`: short category text.
++- `tags`: list of strings.
++- `level`: `Beginner`, `Intermediate`, or `Advanced`.
++- `minutes`: positive integer.
++- `components`: list of component names used by the app.
++- `backend`: `none`, `TinyDB`, `CloudDB`, `Supabase`, `Firebase`, `Sheets`, or `REST`.
++- `monetization`: `none`, `ads`, `rewarded`, `IAP`, or `subscription`.
++- `requires`: list of extra needs, such as `Ads`, `Billing`, `Push`.
++- `appTheme`: `light` or `dark`.
++- `screenshotDark`: file name of the dark screenshot.
++- `version`: template version text.
++- `updated`: last update date, for example `2026-12-28`.
++- `languages`: list of language codes.
++- `license`: asset and template license text.
++
++Old templates without the optional fields still work.
++
++## Create a template
++
++1. Make the app in App Inventor and test it in Companion.
++2. Export the project as `.aia`.
++3. Write a metadata JSON file with `name`, `subtitle`, and `description`.
++4. Run the authoring tool from the App Inventor-NEXT repository:
++
++```bash
++python tools/make_template.py \
++  --templates-dir appinventor/appengine/war/templates \
++  --aia path/to/MyApp.aia \
++  --metadata path/to/metadata.json \
++  --screenshot path/to/screenshot.png \
++  --thumbnail path/to/thumbnail.png
++```
++
++Add `--screenshot-dark path/to/dark.png` when you have a dark screenshot.
++The tool copies the images, sets the image fields in the JSON file, and runs
++the template checks. It never overwrites an existing template folder. If a
++check fails, it removes the new folder and prints the problems.
++
++## Checks
++
++Run all template checks before you commit:
++
++```bash
++python mcp/appinventor_mcp.py --root appinventor --check-templates
++```
++
++The checks cover:
++
++- JSON syntax and field values.
++- Required files and image headers.
++- Zip paths, `project.properties`, screen JSON, and asset references.
++- API keys, private keys, emails, personal paths, private URLs, and
++  placeholder ad unit IDs.
++
++## Template quality checklist
++
++- Test in Companion and in a packaged APK on Android 10 or newer and Android 15.
++- Check dark mode, large text, and screen reader labels.
++- Use original assets or assets with a clear license such as CC0 or OFL.
++- Do not use real brand logos or trademarked game names.
++- Keep API keys and passwords out of blocks and assets. Use a secure key
++  component or a backend service instead.
++- Add short comments in the blocks that tell the user what to edit.
++- For templates with ads or in-app purchases, add a `how-to-publish.md` file
++  with store text, privacy points, permissions, ad or purchase placement, and
++  a test plan. Follow Play Families policy for apps for children.
++- For each commercial template, test the full purchase and restore flow before
++  release.
