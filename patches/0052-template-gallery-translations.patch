@@ -1,0 +1,162 @@
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_de.properties b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_de.properties
+index cacd2d2..8a46d8e 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_de.properties
++++ b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_de.properties
+@@ -316,3 +316,22 @@ wrongNumberProjectsSelected = Es muß ein Projekt gewaehlt werden
+ yailGenerationError = Fehler beim generieren des Yail-Codes für den Bildschirm {0}: {1}. Bitte den Fehler beheben und erneut versuchen.
+ yellowColor = Gelb
+ zoomScreenAnimation = Vergrößerung
++browseTemplatesButton = Vorlagen durchsuchen
++templatesButton = Vorlagen
++templateUseButton = Vorlage verwenden
++templateSearchLabel = Suche:
++templateSearchPlaceholder = Vorlagen suchen
++templateCategoryLabel = Kategorie:
++templateAllCategories = Alle Kategorien
++templateNoMatch = Keine Vorlage passt zur Suche.
++templateChooseFirst = Wähle zuerst eine Vorlage.
++templateBuildHeading = Was du baust
++templateComponentsUsed = Verwendete Komponenten:
++templateAppThemeLabel = App-Design:
++templateLicenseLabel = Lizenz:
++templateMinutesBadge = {0} Min.
++templateNeedsBadge = Braucht {0}
++templateDarkPreview = Dunkle Vorschau
++templateLightPreview = Helle Vorschau
++templatePreviousScreen = Vorheriger Bildschirm
++templateNextScreen = Nächster Bildschirm
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_es_ES.properties b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_es_ES.properties
+index c8e5254..24e021a 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_es_ES.properties
++++ b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_es_ES.properties
+@@ -3469,3 +3469,22 @@ UnspecifiedPropertyCategory=NoEspecificado
+ # Description: 
+ # Description: 
+ # Description: 
++browseTemplatesButton=Explorar plantillas
++templatesButton=Plantillas
++templateUseButton=Usar plantilla
++templateSearchLabel=Buscar:
++templateSearchPlaceholder=Buscar plantillas
++templateCategoryLabel=Categoría:
++templateAllCategories=Todas las categorías
++templateNoMatch=Ninguna plantilla coincide con tu búsqueda.
++templateChooseFirst=Elige primero una plantilla.
++templateBuildHeading=Lo que crearás
++templateComponentsUsed=Componentes usados:
++templateAppThemeLabel=Tema de la aplicación:
++templateLicenseLabel=Licencia:
++templateMinutesBadge={0} min
++templateNeedsBadge=Necesita {0}
++templateDarkPreview=Vista oscura
++templateLightPreview=Vista clara
++templatePreviousScreen=Pantalla anterior
++templateNextScreen=Pantalla siguiente
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_fr_FR.properties b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_fr_FR.properties
+index f9c62d0..fcb1ff1 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_fr_FR.properties
++++ b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_fr_FR.properties
+@@ -430,3 +430,22 @@ yailGenerationError = Erreur génération Yail pour écran {0}: {1}. S’il vous
+ yellowColor = Jaune
+ yourAppMessage = Votre application
+ zoomScreenAnimation = Zoom
++browseTemplatesButton = Parcourir les modèles
++templatesButton = Modèles
++templateUseButton = Utiliser le modèle
++templateSearchLabel = Recherche :
++templateSearchPlaceholder = Rechercher des modèles
++templateCategoryLabel = Catégorie :
++templateAllCategories = Toutes les catégories
++templateNoMatch = Aucun modèle ne correspond à votre recherche.
++templateChooseFirst = Choisissez d’abord un modèle.
++templateBuildHeading = Ce que vous allez créer
++templateComponentsUsed = Composants utilisés :
++templateAppThemeLabel = Thème de l’application :
++templateLicenseLabel = Licence :
++templateMinutesBadge = {0} min
++templateNeedsBadge = Nécessite {0}
++templateDarkPreview = Aperçu sombre
++templateLightPreview = Aperçu clair
++templatePreviousScreen = Écran précédent
++templateNextScreen = Écran suivant
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_ja.properties b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_ja.properties
+index dfa2f22..fb0367c 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_ja.properties
++++ b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_ja.properties
+@@ -4568,3 +4568,22 @@ odeLogBoxCaption=開発者からのメッセージ
+ # Description: 
+ # Description: Text Messages are not received at any time.
+ textReceivingChoiceOff=オフ
++browseTemplatesButton=テンプレートを参照
++templatesButton=テンプレート
++templateUseButton=テンプレートを使用
++templateSearchLabel=検索:
++templateSearchPlaceholder=テンプレートを検索
++templateCategoryLabel=カテゴリ:
++templateAllCategories=すべてのカテゴリ
++templateNoMatch=検索に一致するテンプレートがありません。
++templateChooseFirst=先にテンプレートを選択してください。
++templateBuildHeading=作成するもの
++templateComponentsUsed=使用するコンポーネント:
++templateAppThemeLabel=アプリのテーマ:
++templateLicenseLabel=ライセンス:
++templateMinutesBadge={0} 分
++templateNeedsBadge={0} が必要
++templateDarkPreview=ダークプレビュー
++templateLightPreview=ライトプレビュー
++templatePreviousScreen=前の画面
++templateNextScreen=次の画面
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_pt_BR.properties b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_pt_BR.properties
+index b1c0507..085ef73 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_pt_BR.properties
++++ b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_pt_BR.properties
+@@ -468,3 +468,22 @@ symbolX = X
+ userProfileBoxCaption = Perfil do Usuário
+ widthPropertyCaption = Largura
+ wrongNumberProjectsSelected = Um projeto deve estar selecionado
++browseTemplatesButton = Explorar modelos
++templatesButton = Modelos
++templateUseButton = Usar modelo
++templateSearchLabel = Buscar:
++templateSearchPlaceholder = Buscar modelos
++templateCategoryLabel = Categoria:
++templateAllCategories = Todas as categorias
++templateNoMatch = Nenhum modelo corresponde à sua pesquisa.
++templateChooseFirst = Escolha um modelo primeiro.
++templateBuildHeading = O que você vai criar
++templateComponentsUsed = Componentes usados:
++templateAppThemeLabel = Tema do app:
++templateLicenseLabel = Licença:
++templateMinutesBadge = {0} min
++templateNeedsBadge = Precisa de {0}
++templateDarkPreview = Visualização escura
++templateLightPreview = Visualização clara
++templatePreviousScreen = Tela anterior
++templateNextScreen = Próxima tela
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_zh_CN.properties b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_zh_CN.properties
+index 1aac62c..253f46f 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_zh_CN.properties
++++ b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_zh_CN.properties
+@@ -3424,3 +3424,22 @@ TwitterDeprecated=本组件已经废弃。
+ # Description: 
+ # Description: 
+ # Description: 
++browseTemplatesButton=浏览模板
++templatesButton=模板
++templateUseButton=使用模板
++templateSearchLabel=搜索：
++templateSearchPlaceholder=搜索模板
++templateCategoryLabel=分类：
++templateAllCategories=全部分类
++templateNoMatch=没有与搜索匹配的模板。
++templateChooseFirst=请先选择一个模板。
++templateBuildHeading=你将创建的内容
++templateComponentsUsed=使用的组件：
++templateAppThemeLabel=应用主题：
++templateLicenseLabel=许可证：
++templateMinutesBadge={0} 分钟
++templateNeedsBadge=需要 {0}
++templateDarkPreview=深色预览
++templateLightPreview=浅色预览
++templatePreviousScreen=上一屏
++templateNextScreen=下一屏
