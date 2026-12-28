@@ -13,11 +13,12 @@ import json
 import os
 import re
 import sys
+import urllib.parse
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "app-inventor-next"
 RUNTIME_REL = Path("components/src/com/google/appinventor/components/runtime")
@@ -29,6 +30,8 @@ MAX_ZIP_BYTES = 200 * 1024 * 1024
 MAX_PROJECT_FILES = 5000
 TEMPLATE_FIELDS = ("name", "subtitle", "description", "screenshot", "thumbnail")
 SKIP_DIRS = {".git", "node_modules", "build", "dist", ".gradle", "__pycache__"}
+RESOURCE_PREFIX = "appinventor://"
+RESOURCE_URI_RE = re.compile(r"^appinventor://(components|templates|docs)/(.+)$")
 
 
 class ToolError(Exception):
@@ -747,6 +750,73 @@ def inspect_aia(path_str: str) -> dict:
     }
 
 
+def list_resources(root: Path | None) -> dict:
+    """List readable MCP resources: component docs, templates, and Markdown docs."""
+    resources: list[dict] = []
+    if root is None:
+        return {"resources": resources}
+    components = list_components(root, limit=1000)["components"]
+    for info in components:
+        resources.append({
+            "uri": f"{RESOURCE_PREFIX}components/{info['name']}",
+            "name": info["name"],
+            "description": info["description"][:200] or f"{info['category']} component",
+            "mimeType": "application/json",
+        })
+    templates_dir = root / TEMPLATES_REL
+    if templates_dir.is_dir():
+        for tdir in sorted(p for p in templates_dir.iterdir() if p.is_dir()):
+            resources.append({
+                "uri": f"{RESOURCE_PREFIX}templates/{tdir.name}",
+                "name": tdir.name,
+                "description": f"Template folder {tdir.name}",
+                "mimeType": "application/json",
+            })
+    docs_dir = root / DOCS_REL
+    if docs_dir.is_dir():
+        for md_file in sorted(docs_dir.rglob("*.md")):
+            rel = md_file.relative_to(docs_dir).as_posix()
+            resources.append({
+                "uri": f"{RESOURCE_PREFIX}docs/{rel}",
+                "name": rel,
+                "description": f"Markdown doc {rel}",
+                "mimeType": "text/markdown",
+            })
+    return {"resources": resources}
+
+
+def read_resource(root: Path | None, uri: str) -> dict:
+    """Read one resource by URI and return MCP resource contents."""
+    root = _require_root(root)
+    if not isinstance(uri, str):
+        raise ToolError("Resource URI must be a string.")
+    match = RESOURCE_URI_RE.match(uri)
+    if not match:
+        raise ToolError(f"Unknown resource URI: {uri}")
+    kind, raw_ident = match.group(1), match.group(2)
+    ident = urllib.parse.unquote(raw_ident)
+    if kind == "components":
+        payload = get_component_docs(root, ident)
+        mime = "application/json"
+        text = json.dumps(payload, indent=2)
+    elif kind == "templates":
+        payload = validate_template(root, ident)
+        mime = "application/json"
+        text = json.dumps(payload, indent=2)
+    else:
+        docs_dir = (root / DOCS_REL).resolve()
+        candidate = (docs_dir / ident).resolve()
+        try:
+            candidate.relative_to(docs_dir)
+        except ValueError as exc:
+            raise ToolError("Doc path must be inside docs/markdown.") from exc
+        if not candidate.is_file() or candidate.suffix != ".md":
+            raise ToolError(f"Doc not found: {ident}")
+        text = candidate.read_text(encoding="utf-8", errors="replace")
+        mime = "text/markdown"
+    return {"contents": [{"uri": uri, "mimeType": mime, "text": text}]}
+
+
 TOOLS = [
     {
         "name": "list_components",
@@ -872,14 +942,30 @@ def handle_message(root: Path | None, message: dict) -> dict | None:
     if method == "initialize":
         result = {
             "protocolVersion": PROTOCOL_VERSION,
-            "capabilities": {"tools": {"listChanged": False}},
+            "capabilities": {
+                "tools": {"listChanged": False},
+                "resources": {"subscribe": False, "listChanged": False},
+            },
             "serverInfo": {"name": SERVER_NAME, "version": VERSION},
-            "instructions": "Read-only tools for App Inventor-NEXT components, blocks, extensions, templates, docs, .aia files, and project folders.",
+            "instructions": "Read-only tools and resources for App Inventor-NEXT components, blocks, extensions, templates, docs, .aia files, and project folders.",
         }
     elif method == "ping":
         result = {}
     elif method == "tools/list":
         result = {"tools": TOOLS}
+    elif method == "resources/list":
+        result = list_resources(root)
+    elif method == "resources/templates/list":
+        result = {"resourceTemplates": []}
+    elif method == "resources/read":
+        uri = params.get("uri", "")
+        try:
+            result = read_resource(root, uri)
+        except ToolError as exc:
+            if is_notification:
+                return None
+            return {"jsonrpc": "2.0", "id": msg_id,
+                    "error": {"code": -32002, "message": str(exc)}}
     elif method == "tools/call":
         tool_name = params.get("name", "")
         arguments = params.get("arguments") or {}

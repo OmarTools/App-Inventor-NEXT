@@ -273,6 +273,32 @@ class McpServerTests(unittest.TestCase):
         with self.assertRaises(mcp.ToolError):
             mcp.validate_project_dir(self.root, str(self.good_project) + "_missing")
 
+    def test_resources(self) -> None:
+        resources = mcp.list_resources(self.root)["resources"]
+        uris = [r["uri"] for r in resources]
+        self.assertIn("appinventor://components/TestButton", uris)
+        self.assertIn("appinventor://templates/Good", uris)
+        self.assertIn("appinventor://docs/pages/buttons.md", uris)
+        self.assertNotIn("appinventor://components/Helper", uris)
+        comp = mcp.read_resource(self.root, "appinventor://components/TestButton")
+        self.assertEqual(comp["contents"][0]["mimeType"], "application/json")
+        comp_data = json.loads(comp["contents"][0]["text"])
+        self.assertEqual(comp_data["functions"], ["DoClick"])
+        tpl = mcp.read_resource(self.root, "appinventor://templates/Good")
+        self.assertEqual(tpl["contents"][0]["mimeType"], "application/json")
+        self.assertIn('"ok": true', tpl["contents"][0]["text"])
+        doc = mcp.read_resource(self.root, "appinventor://docs/pages/buttons.md")
+        self.assertEqual(doc["contents"][0]["mimeType"], "text/markdown")
+        self.assertIn("lets the user tap", doc["contents"][0]["text"])
+        self.assertEqual(mcp.list_resources(None), {"resources": []})
+        for bad in ("appinventor://unknown/x", "http://example.com/x", "",
+                    "appinventor://docs/../components/TestButton",
+                    "appinventor://docs/pages/missing.md",
+                    "appinventor://templates/../Good",
+                    "appinventor://components/missing"):
+            with self.assertRaises(mcp.ToolError, msg=bad):
+                mcp.read_resource(self.root, bad)
+
     @unittest.skipUnless(os.environ.get("APP_INVENTOR_ROOT"), "needs APP_INVENTOR_ROOT")
     def test_real_source(self) -> None:
         real_root = Path(os.environ["APP_INVENTOR_ROOT"])
@@ -317,17 +343,24 @@ class McpServerTests(unittest.TestCase):
                 json.dumps({"jsonrpc": "2.0", "id": 6, "method": "tools/call",
                             "params": {"name": "validate_project_dir",
                                        "arguments": {"path": str(self.good_project)}}}),
-                json.dumps({"jsonrpc": "2.0", "id": 7, "method": "tools/call",
+                json.dumps({"jsonrpc": "2.0", "id": 7, "method": "resources/list"}),
+                json.dumps({"jsonrpc": "2.0", "id": 8, "method": "resources/read",
+                            "params": {"uri": "appinventor://docs/pages/buttons.md"}}),
+                json.dumps({"jsonrpc": "2.0", "id": 9, "method": "resources/read",
+                            "params": {"uri": "appinventor://components/Missing"}}),
+                json.dumps({"jsonrpc": "2.0", "id": 10, "method": "tools/call",
                             "params": {"name": "bogus", "arguments": {}}}),
-                json.dumps({"jsonrpc": "2.0", "id": 8, "method": "unknown/method"}),
+                json.dumps({"jsonrpc": "2.0", "id": 11, "method": "unknown/method"}),
             ]) + "\n",
             capture_output=True, text=True, timeout=30,
             env={**os.environ, "PYTHONIOENCODING": "utf-8"},
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         responses = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
-        self.assertEqual([r["id"] for r in responses], [1, 2, 3, 4, 5, 6, 7, 8])
-        self.assertEqual(responses[0]["result"]["serverInfo"]["name"], mcp.SERVER_NAME)
+        self.assertEqual([r["id"] for r in responses], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
+        init_result = responses[0]["result"]
+        self.assertEqual(init_result["serverInfo"]["name"], mcp.SERVER_NAME)
+        self.assertIn("resources", init_result["capabilities"])
         tool_names = [t["name"] for t in responses[1]["result"]["tools"]]
         self.assertIn("inspect_aia", tool_names)
         self.assertIn("list_extensions", tool_names)
@@ -336,8 +369,12 @@ class McpServerTests(unittest.TestCase):
         self.assertIn("Screen1.scm", responses[3]["result"]["content"][0]["text"])
         self.assertIn("TestExt.aix", responses[4]["result"]["content"][0]["text"])
         self.assertIn("TestButton", responses[5]["result"]["content"][0]["text"])
-        self.assertTrue(responses[6]["result"]["isError"])
-        self.assertEqual(responses[7]["error"]["code"], -32601)
+        resource_uris = [r["uri"] for r in responses[6]["result"]["resources"]]
+        self.assertIn("appinventor://components/TestButton", resource_uris)
+        self.assertIn("Button lets the user tap", responses[7]["result"]["contents"][0]["text"])
+        self.assertEqual(responses[8]["error"]["code"], -32002)
+        self.assertTrue(responses[9]["result"]["isError"])
+        self.assertEqual(responses[10]["error"]["code"], -32601)
 
 
 if __name__ == "__main__":

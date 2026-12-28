@@ -56,6 +56,18 @@ Example client setup (adjust paths):
 | `validate_project_dir` | `path` | Check an unpacked project folder: properties, screens, blocks, assets, and component types. |
 | `inspect_aia` | `path` | Check an exported `.aia` file, list its components, and count blocks. |
 
+## Resources
+
+MCP clients that support resources can list and read these URIs:
+
+| URI | Content |
+|---|---|
+| `appinventor://components/<Name>` | Component docs as JSON (same data as `get_component_docs`). |
+| `appinventor://templates/<Name>` | Template check result as JSON (same data as `validate_template`). |
+| `appinventor://docs/<path>` | One Markdown file under `docs/markdown`, for example `appinventor://docs/reference/blocks/control.md`. |
+
+Reading a missing resource returns the MCP error code `-32002`.
+
 ## Template check (CI)
 
 ```bash

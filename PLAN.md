@@ -510,7 +510,8 @@ Patch: `patches/0003-open-redirect-fix.patch` (applies cleanly on top of batch 2
 - [x] `inspect_aia` now parses each screen `.scm` `$JSON` block and returns a sorted `components` list (from `$Type` values) and a `block_count` from `.bky` files. Unparsable screens are reported as issues.
 - [x] Tests: 8 tests pass, including an optional real-source test (`APP_INVENTOR_ROOT`): all 12 templates pass, docs search works, and `HelloPurr.zip` returns components `[Button, Form, Sound]` with 4 blocks.
 - [x] Next MCP ideas done in v0.3: project directory check and extension listing (see section 46).
-- [ ] MCP ideas still open: MCP resources for component docs, optional write tools with limits.
+- [x] MCP resources for component docs, templates, and docs done in v0.4 (see section 47).
+- [ ] MCP ideas still open: optional write tools with limits.
 
 ### 39. Implementation batch 4 (done in local source tree; saved as a patch)
 Patch: `patches/0004-build-receive-and-token-hardening.patch` (applies cleanly on top of batch 3 with `git apply --check`).
@@ -578,6 +579,14 @@ Patch: `patches/0010-manifest-allowbackup-and-escape.patch` (applies cleanly on 
 - [x] Tool schemas, `call_tool`, server instructions, and `VERSION = "0.3.0"` updated. `mcp/README.md` updated.
 - [x] Tests: 10 tests pass, including real-source checks. Real source: `list_extensions` finds 17 `.aix` files (3 are test fixtures that fail checks on purpose, e.g. `Bad-Extension.aix`); `validate_project_dir` on extracted `HelloPurr.zip` returns ok, components `[Button, Form, Sound]`, no unknown components, 4 blocks, assets `[kitty.png, meow.mp3]`. Template check still passes (12/12). 
 - [x] Not run: MCP client UI (Claude Desktop, VS Code, and others); only stdio JSON-RPC tests were run. Extension scanning covers `.aix` files only; there is no extension component source in this snapshot.
+
+### 47. MCP server v0.4: resources (done and pushed)
+- [x] New resource support, read-only: `initialize` now reports `resources: {subscribe: false, listChanged: false}`. Methods: `resources/list`, `resources/templates/list` (empty list), and `resources/read`.
+- [x] Resource URIs: `appinventor://components/<Name>` (component docs JSON, same as `get_component_docs`), `appinventor://templates/<Name>` (template check JSON, same as `validate_template`), and `appinventor://docs/<path>` (one Markdown file inside `docs/markdown`, returned as `text/markdown`).
+- [x] Safety: URI prefix and kind are checked with a regex; doc paths are URL-decoded and must resolve inside `docs/markdown` (so `..` and absolute paths are rejected); template and component names use the same name checks as the tools. A missing or invalid resource returns JSON-RPC error code `-32002`.
+- [x] `VERSION = "0.4.0"`. `mcp/README.md` has a new Resources section.
+- [x] Tests: 11 tests pass with real source. Real source resource list: 107 components, 12 templates, 61 docs. The stdio test checks `resources/list`, `resources/read` (good and missing), and that unknown methods still return `-32601`.
+- [x] Not run: a real MCP client UI. Only the stdio JSON-RPC tests were run.
 
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
