@@ -1,0 +1,101 @@
+diff --git a/appinventor/appengine/src/com/google/appinventor/server/CrashReport.java b/appinventor/appengine/src/com/google/appinventor/server/CrashReport.java
+index 2a40921..0d4241f 100644
+--- a/appinventor/appengine/src/com/google/appinventor/server/CrashReport.java
++++ b/appinventor/appengine/src/com/google/appinventor/server/CrashReport.java
+@@ -47,14 +47,6 @@ public final class CrashReport {
+       new RuntimeException(exception);
+   }
+ 
+-  public static RuntimeException createAndLogError(org.apache.log4j.Logger log, HttpServletRequest req,
+-    String extraInfo, Throwable exception) {
+-    log.error(exception.getMessage() + ": " + extraInfo + "\n" + extraExtraInfo(req));
+-    return (exception instanceof RuntimeException) ?
+-      (RuntimeException) exception :
+-      new RuntimeException(exception);
+-  }
+-
+   /**
+    * Gets extra system information to add to logs.
+    *
+diff --git a/appinventor/appengine/src/com/google/appinventor/server/RestServlet.java b/appinventor/appengine/src/com/google/appinventor/server/RestServlet.java
+index 87ff0a0..ed93a16 100644
+--- a/appinventor/appengine/src/com/google/appinventor/server/RestServlet.java
++++ b/appinventor/appengine/src/com/google/appinventor/server/RestServlet.java
+@@ -35,6 +35,7 @@ import java.nio.charset.StandardCharsets;
+ import java.util.Date;
+ import java.util.HashMap;
+ import java.util.List;
++import java.util.logging.Logger;
+ 
+ import javax.servlet.ServletConfig;
+ import javax.servlet.ServletException;
+@@ -42,8 +43,6 @@ import javax.servlet.http.HttpServlet;
+ import javax.servlet.http.HttpServletRequest;
+ import javax.servlet.http.HttpServletResponse;
+ 
+-import org.apache.log4j.Logger;
+-
+ import org.json.JSONArray;
+ import org.json.JSONException;
+ import org.json.JSONObject;
+@@ -82,7 +81,7 @@ public class RestServlet extends HttpServlet {
+ 
+   public void init(ServletConfig config) throws ServletException {
+     super.init(config);
+-    LOG = Logger.getLogger(RestServlet.class);
++    LOG = Logger.getLogger(RestServlet.class.getName());
+   }
+ 
+   protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+@@ -106,7 +105,7 @@ public class RestServlet extends HttpServlet {
+       }
+ 
+     } catch (TokenException e) {
+-      LOG.error("doGet(): Invalid Token -- " + e.getMessage());
++      LOG.severe("doGet(): Invalid Token -- " + e.getMessage());
+       fail(req, resp, 2, e.getMessage());
+       return;
+     }
+@@ -114,7 +113,7 @@ public class RestServlet extends HttpServlet {
+     long offset = System.currentTimeMillis() - token.getTs();
+     offset /= 1000;  // Convert to seconds
+     if (offset < -60 || offset > 120) {  // Reject future tokens and tokens older than two minutes
+-      LOG.error("doGet(): Token expired or not yet valid. Timestamp: " + new Date(token.getTs()));
++      LOG.severe("doGet(): Token expired or not yet valid. Timestamp: " + new Date(token.getTs()));
+       fail(req, resp, 3, "Token Expired");
+       return;
+     }
+@@ -152,7 +151,7 @@ public class RestServlet extends HttpServlet {
+         ok(req, resp, "projectId = " + projectId);
+         return;
+       } catch (RestException e) {
+-        LOG.error("CREATEPROJECT: Error: " + e.getMessage());
++        LOG.severe("CREATEPROJECT: Error: " + e.getMessage());
+         fail(req, resp, e.getCode(), e.getMessage());
+         return;
+       }
+diff --git a/appinventor/appengine/src/com/google/appinventor/server/project/youngandroid/GalleryToken.java b/appinventor/appengine/src/com/google/appinventor/server/project/youngandroid/GalleryToken.java
+index fb8221c..f12c68d 100644
+--- a/appinventor/appengine/src/com/google/appinventor/server/project/youngandroid/GalleryToken.java
++++ b/appinventor/appengine/src/com/google/appinventor/server/project/youngandroid/GalleryToken.java
+@@ -28,13 +28,9 @@ import org.keyczar.exceptions.KeyczarException;
+ 
+ import org.keyczar.util.Base64Coder;
+ 
+-// Log4j
+-import org.apache.log4j.Logger;
+-
+ public class GalleryToken {
+   private static long JANONE2020 = 1577836800L; // January 1, 2020 00:00 UTC
+   private static final Flag<String> galleryKeyFile = Flag.createFlag("gallery.tokenkey", "WEB-INF/gallerykey");
+-  private static final Logger LOG = Logger.getLogger(GalleryToken.class);
+   private static Crypter crypter = null; // accessed through getCrypter only
+   private static final Object crypterSync = new Object();
+ 
+diff --git a/appinventor/lib/log4j/README b/appinventor/lib/log4j/README
+index aefbd38..a34b9c0 100644
+--- a/appinventor/lib/log4j/README
++++ b/appinventor/lib/log4j/README
+@@ -1 +1 @@
+-Needed by keyczar and server logging. Jar downloaded from Maven Central: reload4j 1.2.27 (drop-in log4j 1.2 replacement, same org.apache.log4j API).
++Needed by keyczar, which uses the log4j 1.2 API. Jar downloaded from Maven Central: reload4j 1.2.27 (drop-in log4j 1.2 replacement, same org.apache.log4j API). App Inventor server code uses java.util.logging.
