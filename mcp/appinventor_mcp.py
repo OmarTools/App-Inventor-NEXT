@@ -25,7 +25,7 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
-VERSION = "0.11.0"
+VERSION = "0.12.0"
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "app-inventor-next"
 RUNTIME_REL = Path("components/src/com/google/appinventor/components/runtime")
@@ -1213,6 +1213,23 @@ WRITE_TOOLS = [
             "required": ["template", "project_name"],
         },
     },
+    {
+        "name": "export_project_to_aia",
+        "description": "Zip a checked project folder into an .aia file inside the output folder. "
+                       "Needs the server flags --allow-write and --output-dir. Never overwrites.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Path to the unpacked project folder."},
+                "name": {
+                    "type": "string",
+                    "description": "Archive name: letters, digits, underscore; starts with a letter; max 48 chars. "
+                                   "Default: the project name when it is valid, else mcpExport.",
+                },
+            },
+            "required": ["path"],
+        },
+    },
 ]
 
 BUILD_TOOLS = [
@@ -1369,6 +1386,148 @@ def create_project_from_template(root: Path | None, write_root: Path | None,
         _append_audit(write_root, audit)
 
 
+def _collect_export_files(project_dir: Path) -> list[Path]:
+    """List project files for export, with the same skips as validate_project_dir."""
+    files: list[Path] = []
+    for dirpath, dirnames, filenames in os.walk(project_dir):
+        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+        for filename in sorted(filenames):
+            fp = Path(dirpath) / filename
+            if fp.is_symlink() or filename == AUDIT_LOG_NAME:
+                continue
+            files.append(fp)
+    return files
+
+
+def export_project_to_aia(root: Path | None, write_root: Path | None,
+                          path_str: str, name: str = "") -> dict:
+    """Zip a checked project folder into a new .aia file in the output folder."""
+    root = _require_root(root)
+    if write_root is None:
+        raise ToolError("Write tools are disabled. Start the server with --allow-write --output-dir <folder>.")
+    write_root = write_root.resolve()
+    audit: dict = {"tool": "export_project_to_aia", "project": str(path_str), "ok": False}
+    target: Path | None = None
+    skip_audit = False
+    try:
+        if not path_str:
+            raise ToolError("Project folder path is required.")
+        check = validate_project_dir(root, path_str)
+        project_dir = Path(check["path"])
+        audit["source"] = str(project_dir)
+        if not check["ok"]:
+            raise ToolError("Project folder failed checks: " + "; ".join(check["issues"]))
+        proposed = (name or "").strip()
+        if not proposed:
+            project_name = str(check["properties"].get("name", "")).strip()
+            proposed = project_name if PROJECT_NAME_RE.fullmatch(project_name) else "mcpExport"
+        if not PROJECT_NAME_RE.fullmatch(proposed):
+            raise ToolError(
+                "Archive name must start with a letter, use only letters, digits, and underscore, and be 1 to 48 chars."
+            )
+        audit["name"] = proposed
+        try:
+            write_root.relative_to(project_dir)
+        except ValueError:
+            pass
+        else:
+            skip_audit = True
+            raise ToolError("Output folder must be outside the project folder.")
+        files = _collect_export_files(project_dir)
+        if not files:
+            raise ToolError("Project folder has no files to export.")
+        if len(files) > MAX_PROJECT_FILES:
+            raise ToolError(f"Project folder has too many files: {len(files)} (limit {MAX_PROJECT_FILES})")
+        total_bytes = 0
+        for fp in files:
+            try:
+                total_bytes += fp.stat().st_size
+            except OSError as exc:
+                raise ToolError(f"Cannot read project file: {fp.name}") from exc
+        if total_bytes > MAX_ZIP_BYTES:
+            raise ToolError("Project folder is too large to export.")
+        index = 0
+        while True:
+            suffix = "" if index == 0 else f"-{index}"
+            candidate = (write_root / f"{proposed}{suffix}.aia").resolve()
+            if candidate.parent != write_root:
+                raise ToolError("Archive must be directly inside the output folder.")
+            try:
+                archive = zipfile.ZipFile(candidate, "x", zipfile.ZIP_DEFLATED)
+                target = candidate
+                break
+            except FileExistsError:
+                index += 1
+                if index > 1000:
+                    raise ToolError("Too many existing archives with this name.")
+        audit["target"] = str(target)
+        written = 0
+        try:
+            with archive:
+                for fp in files:
+                    if fp.is_symlink():
+                        continue
+                    rel = fp.relative_to(project_dir).as_posix()
+                    archive.write(fp, rel)
+                    written += 1
+        except Exception:
+            try:
+                target.unlink()
+            except OSError:
+                pass
+            raise
+        size = target.stat().st_size
+        digest = hashlib.sha256()
+        with target.open("rb") as handle:
+            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                digest.update(chunk)
+        sha256 = digest.hexdigest()
+        info = inspect_aia(str(target))
+        if not info["ok"]:
+            try:
+                target.unlink()
+            except OSError:
+                pass
+            raise ToolError("Exported .aia failed checks: " + "; ".join(info["issues"]))
+        audit["ok"] = True
+        audit["files"] = written
+        audit["bytes"] = size
+        audit["sha256"] = sha256
+        return {
+            "exported": True,
+            "name": proposed,
+            "source": str(project_dir),
+            "path": str(target),
+            "bytes": size,
+            "sha256": sha256,
+            "file_count": written,
+            "ok": info["ok"],
+            "issues": info["issues"],
+            "properties": info["properties"],
+            "screens": info["screens"],
+            "components": info["components"],
+            "block_count": info["block_count"],
+            "blocks_files": info["blocks_files"],
+            "assets": info["assets"],
+        }
+    except ToolError as exc:
+        audit["error"] = str(exc)
+        raise
+    except Exception as exc:
+        audit["error"] = str(exc)
+        if target is not None:
+            try:
+                target.unlink()
+            except OSError:
+                pass
+        raise ToolError(f"Export failed: {exc}") from exc
+    finally:
+        if "target" not in audit and target is not None:
+            audit["target"] = str(target)
+        if not skip_audit:
+            _append_audit(write_root, audit)
+
+
 def build_from_zip(write_root: Path | None, build_config: BuildServerConfig | None,
                    path_arg: str, name: str = "mcpBuild") -> dict:
     """Send a project zip to the build server and save the result zip in the output folder."""
@@ -1497,6 +1656,10 @@ def call_tool(root: Path | None, name: str, arguments: dict,
             raise ToolError("Write tools are disabled. Start the server with --allow-write --output-dir <folder>.")
         return create_project_from_template(root, write_root, args.get("template", ""),
                                             args.get("project_name", ""))
+    if name == "export_project_to_aia":
+        if write_root is None:
+            raise ToolError("Write tools are disabled. Start the server with --allow-write --output-dir <folder>.")
+        return export_project_to_aia(root, write_root, args.get("path", ""), args.get("name", ""))
     if name == "list_components":
         return list_components(root, args.get("query"), args.get("category"), int(args.get("limit", 200)))
     if name == "get_component_docs":
@@ -1529,7 +1692,7 @@ def handle_message(root: Path | None, message: dict,
     if method == "initialize":
         instructions = "Read-only tools and resources for App Inventor-NEXT components, blocks, extensions, templates, docs, .aia files, and project folders."
         if write_root is not None:
-            instructions += " Write mode is on: create_project_from_template writes only inside the output folder and logs each call."
+            instructions += " Write mode is on: create_project_from_template and export_project_to_aia write only inside the output folder and log each call."
             if build_config is not None:
                 instructions += " build_from_zip sends a project zip to " + build_config.url + " and saves the build result inside the output folder."
         result = {

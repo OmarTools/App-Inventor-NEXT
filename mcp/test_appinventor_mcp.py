@@ -8,6 +8,7 @@ import http.server
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -470,12 +471,17 @@ class McpServerTests(unittest.TestCase):
     def test_write_tools_disabled_by_default(self) -> None:
         names = [t["name"] for t in mcp.available_tools(None)]
         self.assertNotIn("create_project_from_template", names)
+        self.assertNotIn("export_project_to_aia", names)
         response = mcp.handle_message(self.root, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
         self.assertNotIn("create_project_from_template",
+                         [t["name"] for t in response["result"]["tools"]])
+        self.assertNotIn("export_project_to_aia",
                          [t["name"] for t in response["result"]["tools"]])
         with self.assertRaises(mcp.ToolError):
             mcp.call_tool(self.root, "create_project_from_template",
                           {"template": "Good", "project_name": "Demo"})
+        with self.assertRaises(mcp.ToolError):
+            mcp.call_tool(self.root, "export_project_to_aia", {"path": str(self.good_project)})
         script = str(HERE / "appinventor_mcp.py")
         no_dir = subprocess.run([sys.executable, script, "--allow-write"],
                                 capture_output=True, text=True, timeout=30)
@@ -546,6 +552,77 @@ class McpServerTests(unittest.TestCase):
         self.addCleanup(thread.join, 5)
         self.addCleanup(server.shutdown)
         return server
+
+    def test_export_project_to_aia(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            write_root = Path(tmp) / "out"
+            write_root.mkdir()
+            names = [t["name"] for t in mcp.available_tools(write_root)]
+            self.assertIn("export_project_to_aia", names)
+            result = mcp.export_project_to_aia(self.root, write_root, str(self.good_project))
+            self.assertTrue(result["exported"])
+            self.assertTrue(result["ok"], result["issues"])
+            self.assertEqual(result["name"], "GoodProject")
+            target = write_root / "GoodProject.aia"
+            self.assertEqual(result["path"], str(target.resolve()))
+            self.assertEqual(result["file_count"], 4)
+            self.assertEqual(result["bytes"], target.stat().st_size)
+            self.assertEqual(result["sha256"], hashlib.sha256(target.read_bytes()).hexdigest())
+            info = mcp.inspect_aia(str(target))
+            self.assertTrue(info["ok"], info["issues"])
+            self.assertEqual(info["components"], ["Form", "Mystery", "TestButton"])
+            self.assertEqual(info["block_count"], 2)
+            with zipfile.ZipFile(target) as archive:
+                self.assertEqual(sorted(archive.namelist()), [
+                    "assets/hello.txt",
+                    "src/appinventor/ai_test/Screen1.bky",
+                    "src/appinventor/ai_test/Screen1.scm",
+                    "youngandroidproject/project.properties",
+                ])
+                self.assertEqual(archive.testzip(), None)
+            first_bytes = target.read_bytes()
+            again = mcp.export_project_to_aia(self.root, write_root, str(self.good_project))
+            self.assertEqual(again["path"], str((write_root / "GoodProject-1.aia").resolve()))
+            self.assertEqual(target.read_bytes(), first_bytes)
+            named = mcp.export_project_to_aia(self.root, write_root, str(self.good_project), "SharedApp")
+            self.assertEqual(named["path"], str((write_root / "SharedApp.aia").resolve()))
+            self.assertTrue((write_root / "SharedApp.aia").is_file())
+            entries = [json.loads(line) for line in
+                       (write_root / ".mcp-audit.log").read_text(encoding="utf-8").strip().splitlines()]
+            self.assertEqual([e["tool"] for e in entries], ["export_project_to_aia"] * 3)
+            self.assertTrue(all(e["ok"] for e in entries))
+            self.assertEqual(entries[0]["name"], "GoodProject")
+            self.assertEqual(entries[0]["files"], 4)
+            self.assertEqual(entries[0]["sha256"], result["sha256"])
+            for bad_name in ("../evil", "1Bad", "bad name", "a" * 49):
+                with self.assertRaises(mcp.ToolError, msg=bad_name):
+                    mcp.export_project_to_aia(self.root, write_root, str(self.good_project), bad_name)
+            self.assertFalse((Path(tmp) / "evil.aia").exists())
+            before = sorted(write_root.glob("*.aia"))
+            with self.assertRaises(mcp.ToolError):
+                mcp.export_project_to_aia(self.root, write_root, str(self.bad_project))
+            with self.assertRaises(mcp.ToolError):
+                mcp.export_project_to_aia(self.root, write_root, str(write_root / "missing"))
+            with self.assertRaises(mcp.ToolError):
+                mcp.export_project_to_aia(self.root, write_root, "")
+            self.assertEqual(sorted(write_root.glob("*.aia")), before)
+            # The output folder must not be the project folder or a folder inside it.
+            project_copy = Path(tmp) / "InsideProject"
+            shutil.copytree(self.good_project, project_copy)
+            with self.assertRaises(mcp.ToolError):
+                mcp.export_project_to_aia(self.root, project_copy, str(project_copy))
+            nested_out = project_copy / "exports"
+            nested_out.mkdir()
+            with self.assertRaises(mcp.ToolError):
+                mcp.export_project_to_aia(self.root, nested_out, str(project_copy))
+            self.assertEqual(sorted(project_copy.glob("*.aia")), [])
+            self.assertEqual(sorted(nested_out.glob("*.aia")), [])
+            self.assertFalse((project_copy / ".mcp-audit.log").exists())
+            self.assertFalse((nested_out / ".mcp-audit.log").exists())
+            failed = [json.loads(line) for line in
+                      (write_root / ".mcp-audit.log").read_text(encoding="utf-8").strip().splitlines()]
+            self.assertGreater(len(failed), 3)
+            self.assertTrue(all(not e["ok"] and e.get("error") for e in failed[3:]))
 
     def test_build_from_zip_with_mock_server(self) -> None:
         buf = io.BytesIO()
@@ -667,6 +744,7 @@ class McpServerTests(unittest.TestCase):
             self.assertIn("Write mode is on", responses[0]["result"]["instructions"])
             tool_names = [t["name"] for t in responses[1]["result"]["tools"]]
             self.assertIn("create_project_from_template", tool_names)
+            self.assertIn("export_project_to_aia", tool_names)
             created = json.loads(responses[2]["result"]["content"][0]["text"])
             self.assertTrue(created["created"])
             self.assertTrue(created["ok"], created["issues"])

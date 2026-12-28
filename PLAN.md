@@ -513,7 +513,7 @@ Patch: `patches/0003-open-redirect-fix.patch` (applies cleanly on top of batch 2
 - [x] Next MCP ideas done in v0.3: project directory check and extension listing (see section 46).
 - [x] MCP resources for component docs, templates, and docs done in v0.4 (see section 47).
 - [x] Optional write tool with limits done in v0.5: `create_project_from_template` (see section 48).
-- [x] Build submission through the buildserver API is done in MCP v0.6 (section 60). Still open: more write tools with the same safety rules.
+- [x] Build submission through the buildserver API is done in MCP v0.6 (section 60). Section 98 adds `export_project_to_aia` (v0.12.0). Still open: more write tools with the same safety rules.
 
 ### 39. Implementation batch 4 (done in local source tree; saved as a patch)
 Patch: `patches/0004-build-receive-and-token-hardening.patch` (applies cleanly on top of batch 3 with `git apply --check`).
@@ -983,6 +983,13 @@ Patch: `patches/0056-httponly-asset-token.patch` (applies cleanly with `git appl
 - [x] `CookieUtil` now adds `HttpOnly` to the auth cookie and the clear cookie. `blocklyeditor/src/replmgr.js` no longer reads `document.cookie`: new `Blockly.ReplMgr.getAssetToken` calls `/ode/assettoken` with XHR, and the Companion update, `connectCache`, and `putAsset` flows use the returned token. The token call is guarded against double callbacks. No `document.cookie` remains in `blocklyeditor/src` (`Ode.finish` still has an unused JS delete for the old cookie; it has no callers).
 - [x] Checks run: `javac` compiles `OdeAuthFilter.java`, `AssetTokenUtil.java`, `AssetTokenServlet.java`, and `CookieUtil.java` with zero errors; `web.xml` parses as XML; `node --check blocklyeditor/src/replmgr.js` passes; a Java test harness with a fresh temporary keyczar key passes 17 of 17 checks (token make/verify, expiry, tamper, far-future token, download-only URI check, admin flag false, login cookie still accepted, servlet 200/401 and no-store); `git apply --check` on patch 56 (pass).
 - [ ] Not run: full `ant` build, server startup, GWT browser compile, and a live editor-to-Companion asset download. The harness used a temporary keyczar key, not the deployment `authkey`.
+
+### 98. MCP tool: export_project_to_aia (server 0.12.0)
+- [x] Added write tool `export_project_to_aia(path, optional name)` to `mcp/appinventor_mcp.py` (version 0.12.0). It appears only in write mode. It checks the project folder with `validate_project_dir` first, then zips the files into `<output-dir>/<name>.aia`. If an archive with that name exists, it adds `-1`, `-2`, and so on. It never overwrites. The default name comes from the project `name=` entry when that name is valid; otherwise `mcpExport`.
+- [x] Safety: archive names use the same rule as project names; file count and size limits match project checks; symlinks and `.mcp-audit.log` are skipped; the output folder must be outside the project folder; the new `.aia` is checked with `inspect_aia` and removed if checks fail. Each call adds a JSON line to `.mcp-audit.log` with tool, name, project, source, target, ok, error, files, bytes, and sha256. A rejected output folder inside the project folder is not touched and gets no audit file.
+- [x] `mcp/README.md` documents the tool, inputs, and safety rules.
+- [x] Checks run: `python mcp/test_appinventor_mcp.py` with `APP_INVENTOR_ROOT` (17 tests pass, including the new export test for default and explicit names, `-1` suffix, zip contents, `inspect_aia` check, audit log, bad names, bad or missing folders, and output-folder-inside-project rejection); `python mcp/appinventor_mcp.py --version` prints `0.12.0`; an export of an unpacked real `HelloPurr` template made `HelloPurrExport.aia` with 6 files, 0 issues, components `Button`, `Form`, `Sound`, and 4 blocks.
+- [ ] Not run: a real MCP client UI and an App Inventor import of the exported `.aia` in a browser.
 
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).

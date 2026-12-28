@@ -84,8 +84,10 @@ than 10 MB and 10000 pixels on a side.
 
 ## Write mode (off by default)
 
-Write mode adds `create_project_from_template`. It copies one built-in
-template into a new project folder inside one output folder that you choose:
+Write mode adds `create_project_from_template` and `export_project_to_aia`.
+The first copies one built-in template into a new project folder inside one
+output folder that you choose. The second zips a checked project folder into
+an `.aia` file inside that output folder:
 
 ```bash
 python mcp/appinventor_mcp.py --root "C:/path/to/appinventor" \
@@ -95,19 +97,25 @@ python mcp/appinventor_mcp.py --root "C:/path/to/appinventor" \
 | Tool | Input | Use |
 |---|---|---|
 | `create_project_from_template` | `template`, `project_name` | Make a new project folder from a template. Never overwrites. |
+| `export_project_to_aia` | `path`, optional `name` | Zip a checked project folder into an `.aia` file. Never overwrites. |
 
 Safety rules:
 
-- Without both flags, the tool is not listed and calls fail.
-- Files go only into `<output-dir>/<project_name>`. Folder names use letters,
+- Without both flags, the tools are not listed and calls fail.
+- Files go only into `<output-dir>/<project_name>` for template projects, or
+  `<output-dir>/<name>.aia` for exports. Names use letters,
   digits, and underscore, and must start with a letter (max 48 chars).
 - The template must pass `validate_template` first. Zip entries are checked for
   unsafe paths and size limits before and during extraction.
-- If the call fails, the new folder is removed. Existing folders are never touched.
+- `export_project_to_aia` validates the project folder first. It keeps the same
+  file limits, skips symlinks, and requires the output folder to be outside the
+  project folder. If an `.aia` with that name exists, it adds `-1`, `-2`, and
+  so on. The result is checked with the same rules as `inspect_aia`.
+- If a call fails, any new folder or file is removed. Existing files are never touched.
 - `name=` in `youngandroidproject/project.properties` is set to the new name.
 - Each call appends one JSON line to `<output-dir>/.mcp-audit.log` (time, tool,
-  template, project, target, ok, error, file count).
-- The result includes the same checks as `validate_project_dir`.
+  template or name, project, source, target, ok, error, file count, bytes, sha256).
+- The result includes the same checks as `validate_project_dir` or `inspect_aia`.
 
 ## Build tool (off by default)
 
