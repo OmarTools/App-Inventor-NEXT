@@ -714,6 +714,13 @@ Patch: `patches/0023-throttle-password-reset-requests.patch` (applies cleanly wi
 - [x] Checks run: `git apply --check` on patch 23 (pass). `javac` compiles `LoginServlet.java` with zero errors with the same classpath as section 61. `LoginThrottle` has an earlier 25-check standalone test (section 52).
 - [ ] Not run: server-side request test without a full build or servlet container. The throttle helper (email + IP keys) is not covered by a separate unit test.
 
+### 63. Expire password reset links and clear them after use (done in local source tree; saved as a patch)
+Patch: `patches/0024-expire-and-clear-password-reset-tokens.patch` (applies cleanly with `git apply --check`).
+- [x] `LoginServlet` `setpw` GET now rejects a reset link when `data.timestamp` is null or older than 24 hours (`PW_RESET_LINK_MAX_AGE_MILLIS`). Before this, an old row in `pwData` could still log the user in once before `cleanuppwdata()` deleted it.
+- [x] Added `clearPWDataForEmail(String email)` to `StorageIo` and `PostgreSQLStorageIo` (`DELETE FROM pwData WHERE lower(email) = lower(?)`). `LoginServlet` `setpw` POST calls it after `setUserPassword`, so all reset links for that email stop working after a new password is set.
+- [x] Checks run: `git apply --check` on patch 24 (pass). `javac` compiles `LoginServlet.java` and `PostgreSQLStorageIo.java` with zero errors with the appengine classpath from section 61. This also checked the interface change in `StorageIo.java`. `Web.java`, `HttpUtil.java`, `AppinvSslSocketFactory.java`, `MediaStore.java`, `WebViewer.java`, `StartSystem.java`, and all appengine Java files changed by patches 1-23 compile with zero errors in the local `javac` checks.
+- [ ] Not run: a PostgreSQL database test for `clearPWDataForEmail`. The SQL is not executed here. Buildserver files from patches 4, 10, 15, 18 are still not compiled because a standalone buildserver classpath was not assembled (Jersey/Grizzly and jar version conflicts). Full `ant` build and server tests not run.
+
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
 2. Section 2 correctness items (zip slip, ReceiveBuildServlet, BuildServer defaults, SAX hardening, RestServlet expiry, Security.java parsing).
