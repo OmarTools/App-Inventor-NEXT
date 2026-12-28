@@ -991,6 +991,14 @@ Patch: `patches/0056-httponly-asset-token.patch` (applies cleanly with `git appl
 - [x] Checks run: `python mcp/test_appinventor_mcp.py` with `APP_INVENTOR_ROOT` (17 tests pass, including the new export test for default and explicit names, `-1` suffix, zip contents, `inspect_aia` check, audit log, bad names, bad or missing folders, and output-folder-inside-project rejection); `python mcp/appinventor_mcp.py --version` prints `0.12.0`; an export of an unpacked real `HelloPurr` template made `HelloPurrExport.aia` with 6 files, 0 issues, components `Button`, `Form`, `Sound`, and 4 blocks.
 - [ ] Not run: a real MCP client UI and an App Inventor import of the exported `.aia` in a browser.
 
+### 99. One-file Windows exe and easy local run for the MCP server (server 0.13.0)
+- [x] Added `mcp/AppInventorNEXT-MCP.exe` (9.3 MB, PyInstaller one-file build) so Windows users can run the MCP server without a Python install. `tools/build_mcp_exe.py` rebuilds it on Windows or another OS and keeps build files in a temp folder.
+- [x] `find_root` now also checks the folder of the running exe (when frozen), its parent, the current working directory, and their `appinventor/` and `appinventor-sources-master/appinventor-sources-master/appinventor/` children. `--root` and `APP_INVENTOR_ROOT` still work.
+- [x] When the server starts in a terminal (stdin is a TTY), it prints the version, source root, and a short "how to add to your MCP client" note, then waits for Enter. MCP clients use pipes, so they still get the normal stdin/stdout protocol.
+- [x] `mcp/README.md` documents the exe, client configuration, template check command, and rebuild command; root `README.md` points to it. MCP version is now 0.13.0.
+- [x] Checks run: `python tools/build_mcp_exe.py` exit 0; `mcp/AppInventorNEXT-MCP.exe --version` prints `0.13.0`; an exe stdio smoke test returned initialize (`version 0.13.0`), 9 tools, and a good `list_components` result; running the exe from the source root without `--root` with `--check-templates` checked 12 templates with 0 failures; `python mcp/test_appinventor_mcp.py` with `APP_INVENTOR_ROOT` passes 17 tests.
+- [ ] Not run: a real MCP client UI, a double-click test, and a run on a second Windows PC. The full App Inventor editor is still not an exe; it needs the upstream source build (`ant`, GWT, and an auth key) and is not included in this repo.
+
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
 2. Section 2 correctness items (zip slip, ReceiveBuildServlet, BuildServer defaults, SAX hardening, RestServlet expiry, Security.java parsing).

@@ -43,6 +43,40 @@ Example client setup (adjust paths):
 }
 ```
 
+## Run without Python (Windows .exe)
+
+The file `mcp/AppInventorNEXT-MCP.exe` is a one-file Windows build of this
+server. It needs no Python install. Add it to your MCP client:
+
+```json
+{
+  "mcpServers": {
+    "app-inventor-next": {
+      "command": "C:/path/to/App-Inventor-NEXT/mcp/AppInventorNEXT-MCP.exe",
+      "args": ["--root", "C:/path/to/appinventor-sources/appinventor"]
+    }
+  }
+}
+```
+
+`--root` is optional when the exe is in the source folder tree or when you
+start it from a folder that contains `appinventor/`. You can also set
+`APP_INVENTOR_ROOT` in the client `env` block. If you double-click the exe, it
+shows the server version and source path, then waits for Enter instead of
+keeping a blank window open.
+
+Check all templates from a command prompt with the exe:
+
+```bash
+mcp/AppInventorNEXT-MCP.exe --root "C:/path/to/appinventor" --check-templates
+```
+
+Rebuild the exe on Windows with PyInstaller:
+
+```bash
+python tools/build_mcp_exe.py
+```
+
 ## Tools
 
 | Tool | Input | Use |

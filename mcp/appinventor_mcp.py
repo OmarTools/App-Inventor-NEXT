@@ -25,7 +25,7 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
-VERSION = "0.12.0"
+VERSION = "0.13.0"
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "app-inventor-next"
 RUNTIME_REL = Path("components/src/com/google/appinventor/components/runtime")
@@ -114,12 +114,16 @@ def find_root(explicit: str | None = None) -> Path | None:
     env_root = os.environ.get("APP_INVENTOR_ROOT")
     if env_root:
         candidates.append(Path(env_root))
-    here = Path(__file__).resolve().parent
-    candidates.extend([
-        here.parent,
-        here.parent / "appinventor",
-        here.parent.parent / "appinventor-sources-master" / "appinventor-sources-master" / "appinventor",
-    ])
+    here = (Path(sys.executable).resolve().parent
+            if getattr(sys, "frozen", False)
+            else Path(__file__).resolve().parent)
+    cwd = Path.cwd().resolve()
+    for base in (here, here.parent, cwd):
+        candidates.extend([
+            base,
+            base / "appinventor",
+            base / "appinventor-sources-master" / "appinventor-sources-master" / "appinventor",
+        ])
     for candidate in candidates:
         if (candidate / RUNTIME_REL).is_dir():
             return candidate.resolve()
@@ -1821,6 +1825,23 @@ def main(argv: list[str] | None = None) -> int:
     elif build_password:
         print("Build server password needs --buildserver-url or APP_INVENTOR_BUILDSERVER_URL.", file=sys.stderr)
         return 2
+    if sys.stdin.isatty():
+        print(f"App Inventor-NEXT MCP server {VERSION}")
+        if root is None:
+            print("Source root: not found. Pass --root <path> or set APP_INVENTOR_ROOT.")
+        else:
+            print(f"Source root: {root}")
+        if write_root is not None:
+            print(f"Write folder: {write_root}")
+        print("This is an MCP server. It talks to AI tools over stdin/stdout.")
+        print("Add it to your MCP client (Claude Desktop, VS Code, Cursor, and others) as a server.")
+        print("Use --check-templates to check all built-in templates from a command prompt.")
+        print("Press Enter to close this window...")
+        try:
+            input()
+        except (EOFError, KeyboardInterrupt):
+            pass
+        return 0
     serve(root, write_root, build_config)
     return 0
 

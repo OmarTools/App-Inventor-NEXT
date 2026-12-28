@@ -36,7 +36,7 @@ git apply /path/to/App-Inventor-NEXT/patches/*.patch
 | `PLAN.md` | Findings from the audit, plus phases 8 and 9 (security, MCP, license, first fixes). |
 | `patches/` | Patches for the upstream App Inventor source tree. |
 | `mcp/` | Dependency-free MCP server, tests, and setup notes. |
-| `tools/` | Template authoring tool and its tests. |
+| `tools/` | Template authoring tool, MCP exe build script, and tests. |
 | `docs/` | License and trademark review, branding scope. |
 | `LICENSE` / `NOTICE` | Apache License 2.0 and fork attribution. |
 
@@ -54,6 +54,9 @@ Run it with Python 3.10 or newer:
 ```bash
 python mcp/appinventor_mcp.py --root "C:/path/to/appinventor"
 ```
+
+On Windows you can also use the one-file `mcp/AppInventorNEXT-MCP.exe` with no
+Python install. See [mcp/README.md](mcp/README.md) for client setup.
 
 Or set `APP_INVENTOR_ROOT`. Check all templates with:
 
