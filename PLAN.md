@@ -18,7 +18,7 @@ Project size: 1,408 Java files, 288 Swift files (242 iOS component sources), 30 
 - [x] `server/DownloadServlet.java`: `content-disposition` has operator-precedence bug (`? "inline" : "attachment" + "; filename=..."`). Filename is not escaped (header injection risk).
 - [x] `server/LoginServlet.java` (lines ~520, ~571, ~628): open redirect via unvalidated `redirect` parameter.
 - [x] `server/LoginServlet.java`: `getQueryMap` uses `split("=")` with no limit and default-charset `URLDecoder.decode`.
-- [x] `server/LoginServlet.java`, `AdminInfoServiceImpl.java`, `OdeAuthFilter.java`, `LogoutServlet.java`: cookies set only `setPath("/")`. Missing `HttpOnly`, `Secure`, `SameSite`.
+- [x] `server/LoginServlet.java`, `AdminInfoServiceImpl.java`, `OdeAuthFilter.java`, `LogoutServlet.java`: cookies set only `setPath("/")`. Missing `HttpOnly`, `Secure`, `SameSite`. Fixed by `CookieUtil`; `HttpOnly` turned on in section 97 with the asset-token flow.
 - [x] `server/util/PasswordHash.java`: PBKDF2WithHmacSHA1, 1000 iterations, 24-byte salt/hash. Weak.
 - [x] `server/util/PasswordHash.java`: `validatePassword` calls `split(":")`, `Integer.parseInt`, `fromHex` without checks. Bad hash throws unchecked exceptions.
 - [x] `shared/util/AccountUtil.java`: `new Random()` for account IDs. Use `SecureRandom`.
@@ -484,7 +484,7 @@ Patch: `patches/0001-security-and-correctness-fixes.patch` (applies cleanly with
 - [x] Repo contains the plan, license review, branding notes, MCP server and tests, and patch files. The 759 MB upstream snapshot is not uploaded yet.
 - [x] Rename + MCP + patch are pushed in separate commits.
 - [x] Next patch batch done: see section 36 (CORS, headers, cookies, zip import limits, REST token checks).
-- [~] Still open: keyczar 0.66 replacement (log4j 1.2.16 is already replaced by reload4j in patch 26, section 65; server logging moved to `java.util.logging` in section 96, so reload4j now only serves keyczar), and the `HttpOnly` cookie flag (needs an asset-token flow first).
+- [~] Still open: keyczar 0.66 replacement (log4j 1.2.16 is already replaced by reload4j in patch 26, section 65; server logging moved to `java.util.logging` in section 96, so reload4j now only serves keyczar). The `HttpOnly` cookie flag is done in section 97.
 - [x] CI workflow for MCP tests and template check: `.github/workflows/mcp-tests.yml` in this repo runs the MCP tests and `python tools/test_make_template.py`. Patch 16 (section 54) adds a `Validate built-in templates` step to the source `.github/workflows/ant.yml`; it runs `python3 mcp/appinventor_mcp.py --root appinventor --check-templates` when `mcp/` is present in the source checkout. GitHub Actions itself was not run here (no source tree in this repo).
 - [ ] Decide whether to import the full upstream source into the repository (about 759 MB; largest jar 79 MB).
 
@@ -493,7 +493,7 @@ Patch: `patches/0002-http-security-and-import-hardening.patch` (applies cleanly 
 - [x] `DownloadServlet` CORS: no longer reflects any `Origin` with credentials. It only allows the request's own origin, plus an optional comma-separated allowlist from the `download.cors.origin` flag. Also removed the wildcard CORS header on the 404 security response, and added `Vary: Origin`.
 - [x] `DownloadServlet` `content-disposition`: fixed the ternary precedence bug so `attachment; filename=...` is sent when `inline` is absent. File names are cleaned by new `HttpHeaderUtil.sanitizeFileName` (also used in `BuildOutputServlet`).
 - [x] Cookie flags: new `CookieUtil` sets `SameSite=Lax` and `Secure` on HTTPS (checks `X-Forwarded-Proto`). Used in `LoginServlet` (7 places), `OdeAuthFilter`, `AdminInfoServiceImpl`, and `LogoutServlet` (clear with `Max-Age=0`).
-- [x] Not set: `HttpOnly`. Reason: `blocklyeditor/src/replmgr.js` reads the `AppInventor` cookie from JavaScript to pass it to the Companion for cached assets. Next step: add a short-lived asset token endpoint, then turn `HttpOnly` on.
+- [x] `HttpOnly` turned on in section 97 (`patches/0056-httponly-asset-token.patch`). `blocklyeditor/src/replmgr.js` now asks `/ode/assettoken` for a short-lived token and no longer reads `document.cookie`.
 - [x] `FileImporterImpl` (AIA import): rejects unsafe zip entry names (leading `/`, `\\`, `..`, `.`, NUL, names over 1024 chars). Caps entry count (flag `max.project.import.entries`, default 5000) and total extracted bytes in a streaming loop (flag `max.project.import.megs`, default 100 MB). Fixes zip slip and zip bombs.
 - [x] `RestServlet`: rejects tokens more than 60 s in the future (was only checking the 120 s age limit); JSON responses are built with `JSONObject` (no string concatenation injection); query params split on the first `=` and decode with UTF-8, with safe handling of bad percent escapes.
 - [x] Checks run: `javac` compile of `CookieUtil` and `HttpHeaderUtil` (with small servlet stubs), `CookieUtil` header output check (HTTP, HTTPS, clear), `HttpHeaderUtil.sanitizeFileName` check (paths, traversal, empty), `git apply --check` (pass), grep for old cookie code (none left).
@@ -929,7 +929,7 @@ Patch: `patches/0049-template-variant-field.patch` (applies cleanly with `git ap
 ### 90. Plan status cleanup
 - [x] Updated section 35: log4j 1.2.16 removal is done (patch 26, section 65); server logging moved to `java.util.logging` (section 96); keyczar 0.66 and the `HttpOnly` cookie flag are still open. Marked the CI workflow item done: this repo runs MCP and authoring-tool tests in `.github/workflows/mcp-tests.yml`, and patch 16 adds the template check step to the source `ant.yml` when `mcp/` is present. Marked MCP build submission done (v0.6, section 60); more write tools remain open.
 - [x] Checked the open items in sections 80, 86, 87, and 89. They still describe real remaining work (CI on real source, buildserver template build, true New Project tab layout, translations, Starter/Complete folders).
-- [ ] Still open in the plan: Starter and Complete template folders for more templates, keyczar replacement, Guava 20/GWT client upgrade, `HttpOnly` cookie flow, and the larger UI, component, backend, and CI items.
+- [ ] Still open in the plan: Starter and Complete template folders for more templates, keyczar replacement, Guava 20/GWT client upgrade, and the larger UI, component, backend, and CI items. The `HttpOnly` cookie flow is done in section 97.
 
 ### 91. Publish notes for commercial templates (`how-to-publish.md`)
 Patch: `patches/0050-commercial-template-publish-doc.patch` (applies cleanly with `git apply --check`).
@@ -975,6 +975,14 @@ Patch: `patches/0055-server-logging-jul.patch` (applies cleanly with `git apply 
 - [x] Reload4j stays in `lib/log4j` for keyczar only, and the WAR config stays for keyczar. `lib/log4j/README` says so.
 - [x] Checks run: `javac` compiles `CrashReport.java`, `RestServlet.java`, and `GalleryToken.java` with zero errors; grep finds 0 `org.apache.log4j` references in the server, buildserver, common, and component sources; `git apply --check` on patch 55 (pass).
 - [ ] Not run: full `ant` build, server startup, and server tests. Keyczar still needs the reload4j jar until keyczar is replaced.
+
+### 97. HttpOnly auth cookie with short-lived asset tokens
+Patch: `patches/0056-httponly-asset-token.patch` (applies cleanly with `git apply --check`).
+- [x] New `/ode/assettoken` servlet (`AssetTokenServlet`) sits behind `odeAuthFilter`. It requires a normal login cookie and returns a token that starts with `asset:`. The token is encrypted with the same keyczar key as the login cookie (flag `session.keyfile`) and holds the user ID and an expiry 2 minutes ahead. The response sets `Cache-Control: no-store`.
+- [x] New `AssetTokenUtil` makes and checks the token. `OdeAuthFilter.getUserInfo` accepts an asset token only on `/ode/download/file/...` and `/ode/download/project-cached/...`; it rejects the token on every other URL, including `/ode/assettoken` and user-file downloads. An asset-token user is never an admin. Expired, tampered, and far-future tokens are rejected.
+- [x] `CookieUtil` now adds `HttpOnly` to the auth cookie and the clear cookie. `blocklyeditor/src/replmgr.js` no longer reads `document.cookie`: new `Blockly.ReplMgr.getAssetToken` calls `/ode/assettoken` with XHR, and the Companion update, `connectCache`, and `putAsset` flows use the returned token. The token call is guarded against double callbacks. No `document.cookie` remains in `blocklyeditor/src` (`Ode.finish` still has an unused JS delete for the old cookie; it has no callers).
+- [x] Checks run: `javac` compiles `OdeAuthFilter.java`, `AssetTokenUtil.java`, `AssetTokenServlet.java`, and `CookieUtil.java` with zero errors; `web.xml` parses as XML; `node --check blocklyeditor/src/replmgr.js` passes; a Java test harness with a fresh temporary keyczar key passes 17 of 17 checks (token make/verify, expiry, tamper, far-future token, download-only URI check, admin flag false, login cookie still accepted, servlet 200/401 and no-store); `git apply --check` on patch 56 (pass).
+- [ ] Not run: full `ant` build, server startup, GWT browser compile, and a live editor-to-Companion asset download. The harness used a temporary keyczar key, not the deployment `authkey`.
 
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).

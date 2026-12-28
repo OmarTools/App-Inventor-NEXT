@@ -1,0 +1,356 @@
+diff --git a/appinventor/appengine/src/com/google/appinventor/server/AssetTokenServlet.java b/appinventor/appengine/src/com/google/appinventor/server/AssetTokenServlet.java
+new file mode 100644
+index 0000000..bce8d7d
+--- /dev/null
++++ b/appinventor/appengine/src/com/google/appinventor/server/AssetTokenServlet.java
+@@ -0,0 +1,42 @@
++// -*- mode: java; c-basic-offset: 2; -*-
++// Copyright 2026 App Inventor-NEXT contributors
++// Released under the Apache License, Version 2.0
++// http://www.apache.org/licenses/LICENSE-2.0
++
++package com.google.appinventor.server;
++
++import java.io.IOException;
++import java.util.logging.Logger;
++
++import javax.servlet.http.HttpServlet;
++import javax.servlet.http.HttpServletRequest;
++import javax.servlet.http.HttpServletResponse;
++
++/**
++ * Gives a logged-in editor a short-lived token for Companion asset downloads.
++ */
++public class AssetTokenServlet extends HttpServlet {
++
++  private static final Logger LOG = Logger.getLogger(AssetTokenServlet.class.getName());
++
++  @Override
++  protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
++    resp.setContentType("text/plain; charset=utf-8");
++    resp.setHeader("Cache-Control", "no-store");
++    resp.setHeader("Pragma", "no-cache");
++    OdeAuthFilter.UserInfo userInfo = OdeAuthFilter.getUserInfo(req);
++    if (userInfo == null || userInfo.getUserId() == null || userInfo.getUserId().isEmpty()) {
++      resp.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
++      resp.getWriter().println("Not logged in");
++      return;
++    }
++    try {
++      String token = AssetTokenUtil.makeToken(userInfo.getUserId(), System.currentTimeMillis());
++      resp.getWriter().print(token);
++    } catch (RuntimeException e) {
++      LOG.severe("Unable to make asset token: " + e.getMessage());
++      resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
++      resp.getWriter().println("Unable to make asset token");
++    }
++  }
++}
+diff --git a/appinventor/appengine/src/com/google/appinventor/server/AssetTokenUtil.java b/appinventor/appengine/src/com/google/appinventor/server/AssetTokenUtil.java
+new file mode 100644
+index 0000000..2911956
+--- /dev/null
++++ b/appinventor/appengine/src/com/google/appinventor/server/AssetTokenUtil.java
+@@ -0,0 +1,67 @@
++// -*- mode: java; c-basic-offset: 2; -*-
++// Copyright 2026 App Inventor-NEXT contributors
++// Released under the Apache License, Version 2.0
++// http://www.apache.org/licenses/LICENSE-2.0
++
++package com.google.appinventor.server;
++
++import java.nio.charset.StandardCharsets;
++
++/**
++ * Short-lived tokens for Companion asset downloads.
++ *
++ * <p>The editor fetches a token from /ode/assettoken and passes it to the
++ * Companion. The Companion sends it in the AppInventor cookie field. The
++ * token only works on the asset download URLs, and it expires after two
++ * minutes. The long-lived login cookie can then be marked HttpOnly.
++ */
++public final class AssetTokenUtil {
++  static final String PREFIX = "asset:";
++  static final long LIFETIME_MILLIS = 2 * 60 * 1000L;
++  static final long CLOCK_SKEW_MILLIS = 5 * 60 * 1000L;
++
++  private AssetTokenUtil() {
++  }
++
++  public static String makeToken(String userId, long now) {
++    if (userId == null || userId.isEmpty()) {
++      throw new IllegalArgumentException("userId is required");
++    }
++    long expires = now + LIFETIME_MILLIS;
++    String payload = userId + "\n" + expires;
++    try {
++      byte[] encrypted = OdeAuthFilter.getCrypter().encrypt(
++          payload.getBytes(StandardCharsets.UTF_8));
++      return PREFIX + org.keyczar.util.Base64Coder.encode(encrypted);
++    } catch (Exception e) {
++      throw new RuntimeException(e);
++    }
++  }
++
++  public static String verifyToken(String raw, long now) {
++    if (!isAssetToken(raw)) {
++      return null;
++    }
++    try {
++      byte[] plain = OdeAuthFilter.getCrypter().decrypt(
++          org.keyczar.util.Base64Coder.decode(raw.substring(PREFIX.length())));
++      String payload = new String(plain, StandardCharsets.UTF_8);
++      int nl = payload.indexOf('\n');
++      if (nl <= 0 || nl == payload.length() - 1) {
++        return null;
++      }
++      String userId = payload.substring(0, nl);
++      long expires = Long.parseLong(payload.substring(nl + 1));
++      if (expires < now || expires > now + LIFETIME_MILLIS + CLOCK_SKEW_MILLIS) {
++        return null;
++      }
++      return userId;
++    } catch (Exception e) {
++      return null;
++    }
++  }
++
++  public static boolean isAssetToken(String raw) {
++    return raw != null && raw.startsWith(PREFIX);
++  }
++}
+diff --git a/appinventor/appengine/src/com/google/appinventor/server/OdeAuthFilter.java b/appinventor/appengine/src/com/google/appinventor/server/OdeAuthFilter.java
+index 38c5aa4..f3903a3 100644
+--- a/appinventor/appengine/src/com/google/appinventor/server/OdeAuthFilter.java
++++ b/appinventor/appengine/src/com/google/appinventor/server/OdeAuthFilter.java
+@@ -377,6 +377,16 @@ public class OdeAuthFilter implements Filter {
+             if (DEBUG) {
+               LOG.info("getUserInfo: rawCookie = " + rawData);
+             }
++            if (AssetTokenUtil.isAssetToken(rawData)) {
++              if (!isAssetDownloadRequest(request)) {
++                return null;
++              }
++              String tokenUser = AssetTokenUtil.verifyToken(rawData, System.currentTimeMillis());
++              if (tokenUser == null) {
++                return null;
++              }
++              return new UserInfo(tokenUser, false);
++            }
+             Crypter crypter = getCrypter();
+             CookieAuth.cookie cookieToken = CookieAuth.cookie.parseFrom(
+               crypter.decrypt(Base64Coder.decode(rawData)));
+@@ -404,7 +414,16 @@ public class OdeAuthFilter implements Filter {
+     }
+   }
+ 
+-  private static Crypter getCrypter() throws KeyczarException {
++  private static boolean isAssetDownloadRequest(HttpServletRequest request) {
++    String uri = request.getRequestURI();
++    if (uri == null) {
++      return false;
++    }
++    return uri.startsWith("/ode/download/file/")
++        || uri.startsWith("/ode/download/project-cached/");
++  }
++
++  static Crypter getCrypter() throws KeyczarException {
+     synchronized(crypterSync) {
+       if (crypter != null) {
+         return crypter;
+diff --git a/appinventor/appengine/src/com/google/appinventor/server/util/CookieUtil.java b/appinventor/appengine/src/com/google/appinventor/server/util/CookieUtil.java
+index bc00ef1..7695139 100644
+--- a/appinventor/appengine/src/com/google/appinventor/server/util/CookieUtil.java
++++ b/appinventor/appengine/src/com/google/appinventor/server/util/CookieUtil.java
+@@ -11,11 +11,10 @@ import javax.servlet.http.HttpServletResponse;
+ /**
+  * Helpers for the App Inventor authentication cookie.
+  *
+- * <p>Sets SameSite=Lax to limit cross-site requests, and Secure when the request
+- * came over HTTPS. HttpOnly is not set yet because the live-testing client
+- * (blocklyeditor/src/replmgr.js) reads the cookie from JavaScript to pass it to
+- * the Companion for cached asset downloads. Replace that flow with a short-lived
+- * asset token, then turn HttpOnly on.
++ * <p>Sets SameSite=Lax to limit cross-site requests, Secure when the request
++ * came over HTTPS, and HttpOnly so JavaScript cannot read the cookie.
++ * blocklyeditor/src/replmgr.js uses the short-lived asset token from
++ * /ode/assettoken for Companion downloads instead of the cookie.
+  */
+ public final class CookieUtil {
+   public static final String AUTH_COOKIE = "AppInventor";
+@@ -33,7 +32,7 @@ public final class CookieUtil {
+   public static void addAuthCookie(HttpServletRequest req, HttpServletResponse resp,
+       String value) {
+     StringBuilder header = new StringBuilder();
+-    header.append(AUTH_COOKIE).append('=').append(value).append("; Path=/; SameSite=Lax");
++    header.append(AUTH_COOKIE).append('=').append(value).append("; Path=/; SameSite=Lax; HttpOnly");
+     if (isSecure(req)) {
+       header.append("; Secure");
+     }
+@@ -49,7 +48,7 @@ public final class CookieUtil {
+   public static void clearAuthCookie(HttpServletRequest req, HttpServletResponse resp) {
+     StringBuilder header = new StringBuilder();
+     header.append(AUTH_COOKIE).append("=; Path=/; Max-Age=0; ")
+-        .append("Expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax");
++        .append("Expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax; HttpOnly");
+     if (isSecure(req)) {
+       header.append("; Secure");
+     }
+diff --git a/appinventor/appengine/war/WEB-INF/web.xml b/appinventor/appengine/war/WEB-INF/web.xml
+index 2144758..e080255 100644
+--- a/appinventor/appengine/war/WEB-INF/web.xml
++++ b/appinventor/appengine/war/WEB-INF/web.xml
+@@ -131,6 +131,20 @@
+     <servlet-name>downloadServlet</servlet-name>
+   </filter-mapping>
+ 
++  <!-- short-lived asset token for Companion downloads -->
++  <servlet>
++    <servlet-name>assetTokenServlet</servlet-name>
++    <servlet-class>com.google.appinventor.server.AssetTokenServlet</servlet-class>
++  </servlet>
++  <servlet-mapping>
++    <servlet-name>assetTokenServlet</servlet-name>
++    <url-pattern>/ode/assettoken</url-pattern>
++  </servlet-mapping>
++  <filter-mapping>
++    <filter-name>odeAuthFilter</filter-name>
++    <servlet-name>assetTokenServlet</servlet-name>
++  </filter-mapping>
++
+   <!-- projects -->
+   <servlet>
+     <servlet-name>projectService</servlet-name>
+diff --git a/appinventor/blocklyeditor/src/replmgr.js b/appinventor/blocklyeditor/src/replmgr.js
+index 2d3b265..d35ab12 100644
+--- a/appinventor/blocklyeditor/src/replmgr.js
++++ b/appinventor/blocklyeditor/src/replmgr.js
+@@ -1008,11 +1008,17 @@ Blockly.ReplMgr.triggerUpdate = function() {
+ 
+     if (top.usewebrtc) {        // If we are using webrtc, we just ask the Companion to do the
+                                 // work directly.
+-        var cookie = this.getCookie();
+-        var yail = "(AssetFetcher:upgradeCompanion \"" + cookie + "\" \"" +
+-            top.COMPANION_UPDATE_URL + "\")";
+-        console.log("CompanionUpgrade Yail = " + yail);
+-        this.putYail.putAsset(yail);
++        var self = this;
++        this.getAssetToken(function(token) {
++            if (!token) {
++                fail(Blockly.Msg.REPL_UNABLE_TO_LOAD);
++                return;
++            }
++            var yail = "(AssetFetcher:upgradeCompanion \"" + token + "\" \"" +
++                top.COMPANION_UPDATE_URL + "\")";
++            console.log("CompanionUpgrade requested");
++            self.putYail.putAsset(yail);
++        });
+     } else {
+         encoder.append('package', 'update.apk');
+         var qs = encoder.toString();
+@@ -1960,22 +1966,36 @@ Blockly.ReplMgr.bytes_to_hexstring = function(input) {
+     return z.join("");
+ };
+ 
+-// Extract the AppInventor authentication cookie from the current
+-// document. We do this so we can provide it directly to the Companion
+-// so the Companion can fetch assets directly from the MIT App
+-// Inventor server without having the browser have to get them and
+-// "stuff" them to the Companion
+-
+-Blockly.ReplMgr.getCookie = function() {
+-    var regex = /AppInventor *=([^;]+)/;
+-    var cookie;
+-    if (regex.test(document.cookie)) {
+-        cookie = regex.exec(document.cookie)[1];
+-    } else {
+-        console.log("Cannot obtain cookie for putAsset!");
+-        cookie = null;
+-    }
+-    return cookie;
++// Ask the server for a short-lived token for Companion asset downloads.
++// The long-lived login cookie is HttpOnly, so JavaScript cannot read it.
++Blockly.ReplMgr.getAssetToken = function(callback) {
++    var xhr = new XMLHttpRequest();
++    var finished = false;
++    var finish = function(token) {
++        if (finished) {
++            return;
++        }
++        finished = true;
++        callback(token);
++    };
++    xhr.open('GET', window.location.origin + '/ode/assettoken', true);
++    xhr.withCredentials = true;
++    xhr.onreadystatechange = function() {
++        if (xhr.readyState !== 4) {
++            return;
++        }
++        if (xhr.status === 200 && xhr.responseText) {
++            finish(xhr.responseText.trim());
++        } else {
++            console.log("Cannot obtain asset token! status = " + xhr.status);
++            finish(null);
++        }
++    };
++    xhr.onerror = function() {
++        console.log("Cannot obtain asset token! network error");
++        finish(null);
++    };
++    xhr.send();
+ };
+ 
+ Blockly.ReplMgr.connectCache = function(projectId, projectName) {
+@@ -1985,12 +2005,16 @@ Blockly.ReplMgr.connectCache = function(projectId, projectName) {
+         return false;
+ 
+     var uri = window.location.origin;
+-    var cookie = this.getCookie();
+-    console.log("connectCache uri = " + uri + " cookie = " + cookie);
+-    var yail = "(AssetFetcher:fetchCachedProject \"" + cookie + "\" \"" + projectId + "\" \"" + uri + "\" \"" + projectName + "\")";
+-    console.log("Yail for connectCache = " + yail);
+-    this.putYail();
+-    this.putYail.putAsset(yail)
++    var self = this;
++    this.getAssetToken(function(token) {
++        if (!token) {
++            return;
++        }
++        var yail = "(AssetFetcher:fetchCachedProject \"" + token + "\" \"" + projectId + "\" \"" + uri + "\" \"" + projectName + "\")";
++        console.log("connectCache uri = " + uri);
++        self.putYail();
++        self.putYail.putAsset(yail);
++    });
+     return true;
+ }
+ 
+@@ -2005,14 +2029,21 @@ Blockly.ReplMgr.putAsset = function(projectid, filename, blob, success, fail, fo
+         // the emulator (code below). Otherwise we just call
+         // makeAssetTransferred ourselves
+         var uri = window.location.origin;
+-        var cookie = this.getCookie();
+-        console.log("putAsset uri = " + uri + " cookie = " + cookie);
+-        var yail = "(AssetFetcher:fetchAssets \"" + cookie + "\" \"" + projectid +
+-            "\" \"" + uri + "\" \"" + filename + "\")";
+-        console.log("Yail for putAsset = " + yail);
+-        this.putYail();         // This sets up the internal context variable
+-                                // inside of the Closure for putYail and friends
+-        this.putYail.putAsset(yail);
++        var self = this;
++        this.getAssetToken(function(token) {
++            if (!token) {
++                if (fail) {
++                    fail();
++                }
++                return;
++            }
++            var yail = "(AssetFetcher:fetchAssets \"" + token + "\" \"" + projectid +
++                "\" \"" + uri + "\" \"" + filename + "\")";
++            console.log("Yail for putAsset requested");
++            self.putYail();         // This sets up the internal context variable
++                                    // inside of the Closure for putYail and friends
++            self.putYail.putAsset(yail);
++        });
+         return true;
+     }
+ 
