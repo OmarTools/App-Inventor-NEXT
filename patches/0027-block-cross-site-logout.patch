@@ -1,0 +1,17 @@
+--- a/appinventor/appengine/src/com/google/appinventor/server/LogoutServlet.java
++++ b/appinventor/appengine/src/com/google/appinventor/server/LogoutServlet.java
+@@ -24,6 +24,14 @@
+   @Override
+   public void doGet(HttpServletRequest req, HttpServletResponse res) throws IOException {
+ 
++    String fetchSite = req.getHeader("Sec-Fetch-Site");
++    if ("cross-site".equalsIgnoreCase(fetchSite)) {
++      res.setStatus(HttpServletResponse.SC_FORBIDDEN);
++      res.setContentType("text/plain; charset=utf-8");
++      res.getWriter().println("Cross-site logout is not allowed.");
++      return;
++    }
++
+     CookieUtil.clearAuthCookie(req, res);
+ 
+     // The code below is how you logout of Google. We have commented it out

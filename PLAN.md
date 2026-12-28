@@ -742,6 +742,13 @@ Patch: `patches/0026-replace-log4j-with-reload4j.patch` (binary patch; applies c
 - [x] Checks run: `git apply --check` on patch 26 (pass). `javac` compiles `CrashReport.java`, `RestServlet.java`, `GalleryToken.java`, and `LoginServlet.java` with zero errors with reload4j on the classpath. A small Java program using `org.apache.log4j.Logger` compiled and ran against `reload4j-1.2.27.jar` (`LOGGER_OK org.apache.log4j.Logger`). `appengine/build.xml` parses as XML. No `log4j-1.2.16` reference remains in XML or Java files.
 - [ ] Not run: full `ant` build, server startup, and keyczar crypto operations with reload4j. Keyczar 0.66 remains old and should still be replaced later.
 
+### 66. Block cross-site logout requests (done in local source tree; saved as a patch)
+Patch: `patches/0027-block-cross-site-logout.patch` (applies cleanly with `git apply --check`).
+- [x] `LogoutServlet.doGet` now checks the `Sec-Fetch-Site` request header. A request with `Sec-Fetch-Site: cross-site` gets HTTP 403 and the text "Cross-site logout is not allowed." No cookie is cleared. Same-site, same-origin, `none` (address bar), and missing header requests still log out as before.
+- [x] This stops a page on another site from logging out a user with a link or top-level navigation in browsers that send Fetch Metadata headers. Browsers that do not send the header behave as before.
+- [x] Checks run: `git apply --check` on patch 27 (pass). `javac` compiles `LogoutServlet.java` with zero errors with the appengine classpath. A standalone Java test with proxy servlet objects checked 3 cases: `cross-site` gave 403 with no `Set-Cookie`; `same-site` and no header gave `AppInventor=; Path=/; Max-Age=0` and redirect to `/`.
+- [ ] Not run: a real browser test and the full server. This does not add a CSRF token. Logout is still a GET request, as the GWT editor link expects.
+
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
 2. Section 2 correctness items (zip slip, ReceiveBuildServlet, BuildServer defaults, SAX hardening, RestServlet expiry, Security.java parsing).
