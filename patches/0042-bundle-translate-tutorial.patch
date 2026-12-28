@@ -1,0 +1,24 @@
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/explorer/dialogs/NoProjectDialogBox.java b/appinventor/appengine/src/com/google/appinventor/client/explorer/dialogs/NoProjectDialogBox.java
+index e52697b..cc2d0e6 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/explorer/dialogs/NoProjectDialogBox.java
++++ b/appinventor/appengine/src/com/google/appinventor/client/explorer/dialogs/NoProjectDialogBox.java
+@@ -17,7 +17,6 @@ import com.google.gwt.event.dom.client.ClickEvent;
+ import com.google.gwt.event.dom.client.FocusEvent;
+ import com.google.gwt.uibinder.client.UiBinder;
+ import com.google.gwt.uibinder.client.UiField;
+-import com.google.gwt.user.client.Window;
+ import com.google.gwt.uibinder.client.UiHandler;
+ import com.google.gwt.user.client.ui.Button;
+ import com.google.gwt.user.client.ui.Widget;
+@@ -105,9 +104,8 @@ public class NoProjectDialogBox extends DialogBox {
+   @UiHandler("goToYR")
+   void handleGoToYR(ClickEvent e) {
+     this.hide();
+-    TemplateUploadWizard.openProjectFromTemplate(Window.Location.getProtocol()
+-        + "//appinventor.mit.edu/yrtoolkit/yr/aiaFiles/hello_bonjour/translate_tutorial.asc",
+-        new NewTutorialProject());
++    new TemplateUploadWizard().createProjectFromExistingZip("TranslateApp",
++        new NewTutorialProject(), "TranslateApp");
+   }
+ 
+   @UiHandler("noDialogNewProject")
