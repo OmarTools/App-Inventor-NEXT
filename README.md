@@ -36,7 +36,7 @@ git apply /path/to/App-Inventor-NEXT/patches/*.patch
 | `PLAN.md` | Findings from the audit, plus phases 8 and 9 (security, MCP, license, first fixes). |
 | `patches/` | Patches for the upstream App Inventor source tree. |
 | `mcp/` | Dependency-free MCP server, tests, and setup notes. |
-| `tools/` | Template authoring tool, MCP exe build script, and tests. |
+| `tools/` | Template authoring tool, MCP exe build script, tests, and the local full-editor launcher. |
 | `docs/` | License and trademark review, branding scope. |
 | `LICENSE` / `NOTICE` | Apache License 2.0 and fork attribution. |
 
@@ -71,6 +71,44 @@ python mcp/test_appinventor_mcp.py
 ```
 
 See [mcp/README.md](mcp/README.md) for client configuration and tool details.
+
+## Local full editor (Windows)
+
+The full editor is a Java web app (Jetty, PostgreSQL, and a buildserver). Build the
+source with `ant`, then use `tools/full_launcher.py` to start a portable folder that
+holds the JRE, PostgreSQL, Jetty, `appinventor.war`, the buildserver, and keys.
+
+`tools/build_full_launcher.py` wraps the launcher as a one-file `AppInventor-NEXT.exe`:
+
+```bash
+python tools/build_full_launcher.py --output "C:/path/to/AppInventor-NEXT-Local"
+```
+
+The portable folder needs this layout:
+
+```
+AppInventor-NEXT.exe
+jre/                  bundled Java runtime
+postgres/             PostgreSQL bin, lib, and share
+pgdata/               database cluster (created on first run)
+appinventor/          Jetty home, start.d, resources, buildserver
+appinventor/webapps/  appinventor.war, starter.jar, appinventor.ini, authkey, tokenkey, ...
+logs/                 server and PostgreSQL logs
+```
+
+Double-click `AppInventor-NEXT.exe`. It starts PostgreSQL if needed, starts Jetty and
+the buildserver, waits for `http://localhost:8888`, and opens the browser. On the login
+page, click **Continue Without An Account**. Keep the console window open; press Ctrl+C
+to stop the server. `AppInventor-NEXT.exe --check` starts, checks HTTP, and stops.
+
+Build steps for the WAR and starter from the patched source:
+
+```bash
+cd appinventor
+ant -Dskip.ios=true noplay
+cd starter && ant && cd ..
+ant package
+```
 
 ## License
 
