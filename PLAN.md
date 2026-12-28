@@ -50,7 +50,7 @@ Project size: 1,408 Java files, 288 Swift files (242 iOS component sources), 30 
 ### 4. CI, tests, docs
 - [x] `.github/workflows/ant.yml`: only `on: push`; no PR trigger, no checkstyle, no cache.
 - [ ] `appinventor/package.json`: mocha ^7.1.1, chai ^4.2.0, karma ^6.4.4 (old).
-- [ ] `README.md` vs `AGENTS.md`: Java version drift (11/17 vs 17).
+- [x] `README.md` vs `AGENTS.md`: Java version drift (11/17 vs 17). Fixed 2026-12-28 in patch 21: the source `README.md` now says Java 17.
 - [ ] Test gaps: iOS has 27 test files for 242 component sources; Android side has 104 test files total.
 
 ### 5. Local blockers for any future build
@@ -682,6 +682,13 @@ Patch: `patches/0020-mediastore-https-urlconnection.patch` (applies cleanly on t
 - [x] `PostMedia` now calls `WebServiceError` for HTTP 4xx/5xx replies, a missing file, or a bad upload URL. It calls `MediaStored` only for 2xx replies. This is a behavior change from the old code, which sent any error body to `MediaStored`.
 - [x] Checks run: `git apply --check` on patch 20 (pass). `javac` compiles `MediaStore.java` with zero errors against `android-35/android.jar`, the jars in `lib/`, and the runtime sources. `components/build.xml` parses as XML.
 - [ ] Not run: the remote MediaStore service (`ai-mediaservice.appspot.com`) is still expected to return 503. I did not run an on-device upload test against a live or local test service.
+
+### 59. Remove the dead Windows service file and align the Java version text (done in local source tree; saved as a patch)
+Patch: `patches/0021-remove-dead-service-and-java-doc.patch` (applies cleanly on top of batch 20 with `git apply --check`).
+- [x] Deleted `appinventor/misc/emulator-support/aiWinDaemonService.py` (58 lines). It imports `win32service` and the removed Python 2 module `string`, and it starts `aiWinDaemon.exe`, which is not in the source tree. No build file or script in the source tree refers to it. `aiStarter.py` and `config.py` stay.
+- [x] Changed the source `README.md` line from "tested and known to work with Java 11 and 17" to "tested and known to work with Java 17". This agrees with `AGENTS.md` and `.github/workflows/ant.yml`, which both use Java 17.
+- [x] Checks run: `git apply --check` on patch 21 (pass). Read back the `README.md` line (correct).
+- [ ] Not run: a full `ant` build. It is still not possible on this machine (no `ant`, local Java is 21).
 
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
