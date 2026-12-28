@@ -68,7 +68,7 @@ Project size: 1,408 Java files, 288 Swift files (242 iOS component sources), 30 
 - [x] `server/tokenauth/TokenAuthServiceImpl.java`: `clouddb.secret`, `clouddb.uuid.secret`, `translator.secret`, `chatbot.secret` default to `""`. HMAC tokens are signed with an empty key when flags are unset. No startup check.
 - [x] `server/LogoutServlet.java`: logout only deletes the client cookie. No server-side revocation, so a copied cookie stays valid until idle timeout.
 - [x] `server/project/utils/Security.java`: `decryptUserId`/`decryptProjectId` only catch `NumberFormatException`. Short input makes `substring` throw `StringIndexOutOfBoundsException` (HTTP 500).
-- [x] `appengine/war/WEB-INF/web.xml`: no global security headers (CSP, X-Content-Type-Options, frame options). Login uses GET requests that change state (CSRF risk).
+- [x] `appengine/war/WEB-INF/web.xml`: no global security headers (CSP, X-Content-Type-Options, frame options). Login uses GET requests that change state (CSRF risk). Fixed for headers in patch 13 (section 51); the GET login CSRF risk is still open.
 - [x] `misc/emulator-support/aiStarter.py`: route `/replstart/:device` puts the URL path value into a shell command with `shell=True`. Command injection from any local web page (CORS `*`).
 - [x] `misc/emulator-support/aiStarter.py`: `/reset/` is unauthenticated and kills adb and the emulator. CORS `*` allows other sites to call it.
 - [x] `misc/emulator-support/bottle.py`: vendored Bottle 0.12.13 (2013).
@@ -616,6 +616,15 @@ Patch: `patches/0012-ios-chart-datasource-and-log-secrets.patch` (applies cleanl
 - [x] `aicompanionapp/src/ViewController.swift`: removed the three `NSLog` lines that wrote the rendezvous seed, pairing code, and full request values (which include the key) to the device log. The connect request itself is unchanged.
 - [x] Checks run: `git apply --check` on patch 12 (pass). Text review of the changed Swift code against the protocols `DataSource`, `ObservableDataSource`, and `DataSourceChangeListener`, and against `Spreadsheet` methods.
 - [ ] Not checked: Swift compile or app run. There is no Swift toolchain on this Windows machine, so the iOS changes were not built or tested. Manual test on a Mac and iOS device is needed. `ImportFromWeb`, DataFile import, and chart data sources other than Spreadsheet are still missing on iOS.
+
+### 51. Global security headers filter (done in local source tree; saved as a patch)
+Patch: `patches/0013-security-headers-filter.patch` (applies cleanly on top of batch 12 with `git apply --check`).
+- [x] New `appengine/src/com/google/appinventor/server/SecurityHeadersFilter.java`: a servlet filter that adds six headers to every HTTP response: `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: strict-origin-when-cross-origin`, `Content-Security-Policy: frame-ancestors 'self'; object-src 'none'`, `Strict-Transport-Security: max-age=31536000`, and `Permissions-Policy: camera=(), microphone=(), geolocation=()`.
+- [x] A header that a servlet or container already set is left alone, so one page can override a default. Non-HTTP responses pass through without changes.
+- [x] `web.xml`: the filter is registered and mapped to `/*`. Its mapping is the first filter mapping, so headers apply before `odeAuthFilter` and to static files too.
+- [x] The CSP is kept small on purpose. A full `script-src`/`style-src` policy can break the GWT editor and Blockly (inline scripts and eval), so it needs a separate test pass before it is added.
+- [x] Checks run: `javac -Xlint:all` passes for the new filter (against `jetty-servlet-api-4.0.6.jar`). A Java test with proxy responses passed 12 checks: chain is called, all six headers have the expected values, an existing `X-Frame-Options: DENY` is kept while the other five headers are added, and a plain non-HTTP response passes through. The `web.xml` file parses with ElementTree, has two filters with unique names, and `securityHeadersFilter` mapped to `/*` is the first mapping.
+- [ ] Not run: full `ant` build, deployment on App Engine, or a browser check of the editor with the headers active. A browser check is needed before release to confirm no page breaks.
 
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).

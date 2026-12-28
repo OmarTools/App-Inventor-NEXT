@@ -1,0 +1,77 @@
+--- /dev/null
++++ b/appinventor/appengine/src/com/google/appinventor/server/SecurityHeadersFilter.java
+@@ -0,0 +1,56 @@
++// -*- mode: java; c-basic-offset: 2; -*-
++// Copyright 2026 App Inventor-NEXT contributors
++// Released under the Apache License, Version 2.0
++// http://www.apache.org/licenses/LICENSE-2.0
++
++package com.google.appinventor.server;
++
++import java.io.IOException;
++
++import javax.servlet.Filter;
++import javax.servlet.FilterChain;
++import javax.servlet.FilterConfig;
++import javax.servlet.ServletException;
++import javax.servlet.ServletRequest;
++import javax.servlet.ServletResponse;
++import javax.servlet.http.HttpServletResponse;
++
++/**
++ * Adds baseline browser security headers to every HTTP response.
++ *
++ * Headers that a servlet or the container already set are left alone, so a
++ * specific page can override these defaults.
++ */
++public class SecurityHeadersFilter implements Filter {
++
++  private static final String[][] HEADERS = {
++    {"X-Content-Type-Options", "nosniff"},
++    {"X-Frame-Options", "SAMEORIGIN"},
++    {"Referrer-Policy", "strict-origin-when-cross-origin"},
++    {"Content-Security-Policy", "frame-ancestors 'self'; object-src 'none'"},
++    {"Strict-Transport-Security", "max-age=31536000"},
++    {"Permissions-Policy", "camera=(), microphone=(), geolocation=()"},
++  };
++
++  @Override
++  public void init(FilterConfig config) {
++  }
++
++  @Override
++  public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
++      throws IOException, ServletException {
++    if (response instanceof HttpServletResponse) {
++      HttpServletResponse http = (HttpServletResponse) response;
++      for (String[] header : HEADERS) {
++        if (!http.containsHeader(header[0])) {
++          http.setHeader(header[0], header[1]);
++        }
++      }
++    }
++    chain.doFilter(request, response);
++  }
++
++  @Override
++  public void destroy() {
++  }
++}
+--- a/appinventor/appengine/war/WEB-INF/web.xml
++++ b/appinventor/appengine/war/WEB-INF/web.xml
+@@ -7,6 +7,15 @@
+   http://java.sun.com/xml/ns/javaee/web-app_2_5.xsd" version="2.5">
+ 
+   <filter>
++    <filter-name>securityHeadersFilter</filter-name>
++    <filter-class>com.google.appinventor.server.SecurityHeadersFilter</filter-class>
++  </filter>
++  <filter-mapping>
++    <filter-name>securityHeadersFilter</filter-name>
++    <url-pattern>/*</url-pattern>
++  </filter-mapping>
++
++  <filter>
+     <filter-name>odeAuthFilter</filter-name>
+     <filter-class>com.google.appinventor.server.OdeAuthFilter</filter-class>
+   </filter>
