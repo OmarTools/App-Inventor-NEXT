@@ -416,7 +416,7 @@ All items come from reading source and listing bundled jars. No build or test wa
 - [x] **Server-side URL fetch can be abused (SSRF and local file read).** `UrlImportWizard` sends the URL typed by the user to `ProjectService.importMedia`. `CommonProjectService.importMedia` (lines 409-435) does `new URL(urlString).openStream()` with no scheme or host allowlist, no timeout, and no size cap, then returns the bytes (base64) to the caller. A logged-in user can make the server open internal URLs or `file://` paths. Fix: allow only http/https, block loopback/private/link-local addresses and re-check after redirects, set connect/read timeouts, and cap the size.
 - [x] `YoungAndroidProjectService.getURLContents` (line 1009) also opens arbitrary URLs for gallery/import content (`content.getUrlcontent()` line 815) with the same missing checks. Apply the same guard.
 - [x] **No explicit CSRF protection found in server RPC code** (0 matches for XSRF/CSRF tokens in `appengine/src`), while auth cookies miss `SameSite` (Phase 1 item). GWT RPC needs its own content type, which lowers the risk, but add `SameSite=Lax/Strict`, origin checks, and a token for state-changing servlets.
-- [x] **Account security gaps:** no password reset, email verification, login attempt throttling/lockout, CAPTCHA, or 2FA flow found in server code. Account deletion exists (`UserInfoServiceImpl.deleteAccount`, flag `auth.deleteaccountallowed`, default true). Add reset, email verify, login throttling, and optional 2FA. Login throttling added in patch 14 (section 52); reset, email verify, and 2FA are still open.
+- [x] **Account security gaps:** no password reset, email verification, login attempt throttling/lockout, CAPTCHA, or 2FA flow found in server code. Account deletion exists (`UserInfoServiceImpl.deleteAccount`, flag `auth.deleteaccountallowed`, default true). Add reset, email verify, login throttling, and optional 2FA. Login throttling added in patch 14 (section 52); password reset request throttling added in patch 23 (section 62); email verification and 2FA are still open.
 - [x] **AIA signature check is off by default.** `FileImporterImpl` only calls `ZipSigner.verifyZip` when `aia.verify_key` is set; the default is empty. Good optional hardening for hosted sites.
 - [x] **WebViewer hardening:** `WebViewer.java` sets `setAllowFileAccess(true)` while JavaScript is on and a JS bridge (`AppInventor`) is attached. Set `allowFileAccess(false)` unless needed, keep the bridge minimal (it is used for `WebViewString`), and set a strict mixed-content policy.
 - [x] **Generated-app manifest defaults are unsafe.** `CreateManifest.java` writes no `android:allowBackup`, so it defaults to true (TinyDB data can go to cloud backup), and writes no `dataExtractionRules`/`fullBackupContent` for Android 12+. `network_security_config` sets cleartextTrafficPermitted="true" for all hosts, so apps allow plain HTTP everywhere. Consider `allowBackup=false` (or explicit rules) and cleartext off by default with per-domain opt-in.
@@ -698,6 +698,21 @@ Patch: `patches/0021-remove-dead-service-and-java-doc.patch` (applies cleanly on
 - [x] README updated (`mcp/README.md`).
 - [x] Checks run: `python mcp/test_appinventor_mcp.py` with `APP_INVENTOR_ROOT` set: 16 tests pass. New tests use a local mock HTTP server on `127.0.0.1` to check the request path, query, header, body, saved zip, hash, audit log, 403 error handling, URL checks, and input checks. `--version` prints `0.6.0`.
 - [ ] Not run: a real build server build. No build server is running on this machine, and the source tree cannot be built here. Real `/buildserver/build-all-from-zip` behavior with a source zip or `.aia` file is not tested.
+
+### 61. Restore missing Cookie import in OdeAuthFilter (done in local source tree; saved as a patch)
+Patch: `patches/0022-restore-odeauth-cookie-import.patch` (applies cleanly with `git apply --check`).
+- [x] Patch 2 removed `import javax.servlet.http.Cookie;` from `OdeAuthFilter.java` together with the cookie write code. But `getUserInfo` still reads `request.getCookies()` as `Cookie[]`, so the file did not compile. Added the import back.
+- [x] Checked the other three files changed in patch 2 (`LoginServlet.java`, `AdminInfoServiceImpl.java`, `LogoutServlet.java`): they no longer use `Cookie` and do not need the import.
+- [x] Checks run: `git apply --check` on patch 22 (pass). `javac` compiles `LoginServlet.java` and its dependency source files (`OdeAuthFilter.java` and others) with zero errors, using `jetty-servlet-api-4.0.6.jar`, `protobuf-java-4.28.1.jar`, the jars in `lib/` and `appengine/war/WEB-INF/lib/`, the appengine source path, and the `GitBuildId` stub. Before this fix, the same compile failed on `OdeAuthFilter.java` lines 371 and 373.
+- [ ] Not run: full `ant` build and server tests.
+
+### 62. Throttle password reset email requests (done in local source tree; saved as a patch)
+Patch: `patches/0023-throttle-password-reset-requests.patch` (applies cleanly with `git apply --check`).
+- [x] `LoginServlet.doPost` `sendlink` now rejects an empty or blank email.
+- [x] Added two in-memory `LoginThrottle` limits: 5 reset requests per email address in 15 minutes, and 20 per client IP address in 15 minutes. Blocked requests get a `Retry-After` header and the message "Too many password reset requests. Try again later." No email is sent.
+- [x] This reduces password reset email spam to one address and mass reset requests from one IP. It does not add CAPTCHA or email verification, and the limits reset when the server restarts and are per server instance.
+- [x] Checks run: `git apply --check` on patch 23 (pass). `javac` compiles `LoginServlet.java` with zero errors with the same classpath as section 61. `LoginThrottle` has an earlier 25-check standalone test (section 52).
+- [ ] Not run: server-side request test without a full build or servlet container. The throttle helper (email + IP keys) is not covered by a separate unit test.
 
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
