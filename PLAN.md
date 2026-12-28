@@ -49,7 +49,7 @@ Project size: 1,408 Java files, 288 Swift files (242 iOS component sources), 30 
 
 ### 4. CI, tests, docs
 - [x] `.github/workflows/ant.yml`: only `on: push`; no PR trigger, no checkstyle, no cache.
-- [ ] `appinventor/package.json`: mocha ^7.1.1, chai ^4.2.0, karma ^6.4.4 (old).
+- [x] `appinventor/package.json`: mocha ^7.1.1, chai ^4.2.0, karma ^6.4.4 (old). Patch 33 (section 72) updates mocha to ^11.8.2 and chai to ^4.5.0, and updates `package-lock.json`. Karma 6.4.4 is still the latest release but is deprecated; the tests still need Firefox.
 - [x] `README.md` vs `AGENTS.md`: Java version drift (11/17 vs 17). Fixed 2026-12-28 in patch 21: the source `README.md` now says Java 17.
 - [ ] Test gaps: iOS has 27 test files for 242 component sources; Android side has 104 test files total.
 
@@ -786,6 +786,14 @@ Patch: `patches/0032-remove-unused-jetty6-from-spreadsheet.patch` (applies clean
 - [x] Removed the three entries from `@UsesLibraries` in `Spreadsheet.java` and the three matching copy lines in `components/build.xml`. Deleted `appinventor/lib/googlesheets/jetty-6.1.26.jar`, `appinventor/lib/googlesheets/jetty-util-6.1.26.jar`, and `appinventor/lib/oauth/google-oauth-client-jetty-1.30.4.jar`.
 - [x] Checks run: `git apply --check` on patch 32 (pass). `javac` compiles `Spreadsheet.java` with zero errors with the three jars gone from the classpath. `components/build.xml` parses as valid XML. Search finds no reference to the removed jar names in Java or build files, and no Jetty jar remains in `lib/googlesheets` or `lib/oauth`.
 - [ ] Not run: full `ant` build and a live Google Sheets request with a real service account. The self-hosted server Jetty in `image/opt/appinventor/jetty-home` is separate and not changed.
+
+### 72. Update npm test tools (done in local source tree; saved as a patch)
+Patch: `patches/0033-update-npm-test-tools.patch` (applies cleanly with `git apply --check`).
+- [x] Updated `mocha` from `^7.1.1` to `^11.8.2`. Mocha 11.8.2 needs Node 18.18 or newer. Mocha 12 needs Node 20.19 or newer, so 11.8.2 keeps support for Node 18. Mocha 11.8.2 is the latest 11.x release.
+- [x] Updated `chai` from `^4.2.0` to `^4.5.0`, the latest 4.x release. Chai 5 and 6 are ESM only. `karma-chai` 0.1.0 is the latest release and expects a CommonJS module and the browser global `chai`, so chai 4.5.0 is the safe choice.
+- [x] Kept `karma` at `^6.4.4` (latest release, now deprecated), `karma-chai` at `^0.1.0`, `karma-firefox-launcher` at `^2.1.3`, and `karma-mocha` at `^2.0.1`. Updated `appinventor/package-lock.json` (lockfile version 3).
+- [x] Checks run: `git apply --check` on patch 33 (pass). In a temporary folder, `npm install --package-lock-only` resolved `chai` 4.5.0 and `mocha` 11.8.2. Then `npm ci --ignore-scripts` installed 234 packages, `npx mocha --version` printed `11.8.2`, `npx karma --version` printed `6.4.4`, and `node -e` loaded `chai` and `mocha` and printed `4.5.0 11.8.2`. `package.json` and `package-lock.json` are valid JSON.
+- [ ] Not run: the Karma test suite. It needs Firefox and built Blockly files (`build/blocklyeditor/...`), which are not present in the source snapshot.
 
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
