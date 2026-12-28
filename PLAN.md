@@ -42,7 +42,7 @@ Project size: 1,408 Java files, 288 Swift files (242 iOS component sources), 30 
 - [ ] `components/runtime/FusiontablesControl.java`: dead since Google shut down Fusion Tables (2019). ~937 lines.
 - [ ] `components/runtime/MediaStore.java`: default http endpoint + deprecated `DefaultHttpClient`.
 - [ ] `components/runtime/Twitter.java`: twitter4j 3.0.5, old API.
-- [ ] `HttpUtil.java`, `CloudDB.java`, `AppinvSslSocketFactory.java`: hard-coded root certs (Comodo/MIT/ISRG/DST) in custom KeyStore.
+- [x] `HttpUtil.java`, `CloudDB.java`, `AppinvSslSocketFactory.java`: hard-coded root certs (Comodo/MIT/ISRG/DST) in custom KeyStore. Patch 19 (section 57) removes the two expired AddTrust/Comodo certs from `HttpUtil` and `AppinvSslSocketFactory`; ISRG Root X1 and the MIT CA stay.
 - [ ] `components/tests/.../ChartData2DTest.java` lines 714-718: disabled test (CloudDB mock issue).
 - [ ] `appinventor/lib/`: old jars (GWT 2.8.1-patched, Guava 14/20/27 mixed, Gson 2.1, commons-fileupload 1.2.2, commons-io 2.0.1, commons-codec 1.7, keyczar 0.66, Jetty 6.1.26, protobuf 3.0.0, twitter4j 3.0.5).
 - [ ] `@Deprecated` in Android runtime: Camera, ChartData2D, Ev3ColorSensor, Ev3GyroSensor, Ev3UltrasonicSensor, FileBase, FileUtil, FusiontablesControl, Image, ImageBot, JsonUtil, ListView, MapFactory, MediaUtil, Pedometer, Twitter, Web.
@@ -665,6 +665,14 @@ Patch: `patches/0018-buildserver-secret-compare.patch` (applies cleanly on top o
 - [x] `BuildServer.main`: logs a warning at startup when `--buildserverPassword` is null or empty, because in that case every build request is allowed. The behavior is kept for local setups that do not set a password.
 - [x] Checks run: `git apply --check` on patch 18 (pass). `javac -Xlint:all` on `SecretUtil` passes. A Java test passed 13 checks: equal strings, last-byte and case differences, longer/shorter values, empty strings, null values, and non-ASCII UTF-8 text.
 - [ ] Not checked: `BuildServer.java` was not compiled (needs the full buildserver classpath). The default open server without a password is still open on purpose; `--requiredHosts` also still defaults to null for callback URLs.
+
+### 57. Remove expired AddTrust TLS certificates from the Android client trust store (done in local source tree; saved as a patch)
+Patch: `patches/0019-remove-expired-tls-roots.patch` (applies cleanly on top of batch 18 with `git apply --check`).
+- [x] `HttpUtil.java` and `AppinvSslSocketFactory.java` both bundled two certificates that expired on 2020-05-30: the AddTrust External CA Root (`COMODO_ROOT`) and its cross-signed USERTrust RSA intermediate (`COMODO_USRTRUST`). Both are removed, including the parsing code and the KeyStore entries `comodo` and `inter`.
+- [x] Kept: `ISRG_ROOT_X1` (valid to 2035-06-04) in both files, `MIT_CA` (valid to 2027-12-20) in `HttpUtil`, and all device system certificates, which are still loaded first into the KeyStore.
+- [x] `CloudDB.java` has no certificate constants of its own; it did not need a change.
+- [x] Checks run: `git apply --check` on patch 19 (pass). `javac` compiles both changed files with zero errors against `android-35/android.jar`, the jars in `lib/`, the runtime source path, and the build-generated `GitBuildId` stub. Date check on the PEM data in the source: the two removed certs end at `200530104838Z` (2020), ISRG X1 ends at `350604110438Z` (2035), MIT CA ends at `271220223929Z` (2027).
+- [ ] Not run: device or emulator TLS test against Let's Encrypt and App Inventor services. The MIT CA expires on 2027-12-20 and needs a replacement before then. `CloudDB` still trusts the same system store; no live check was made.
 
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
