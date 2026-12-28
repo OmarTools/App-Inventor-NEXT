@@ -1,0 +1,180 @@
+--- /dev/null
++++ b/appinventor/appengine/src/com/google/appinventor/server/util/LoginThrottle.java
+@@ -0,0 +1,109 @@
++// -*- mode: java; c-basic-offset: 2; -*-
++// Copyright 2026 App Inventor-NEXT contributors
++// Released under the Apache License, Version 2.0
++// http://www.apache.org/licenses/LICENSE-2.0
++
++package com.google.appinventor.server.util;
++
++import java.util.LinkedHashMap;
++import java.util.Map;
++
++/**
++ * Small in-memory limiter for failed password logins.
++ *
++ * <p>After {@code maxAttempts} failures inside {@code windowMillis}, the key is
++ * blocked until the window ends. A good login clears the key. The map is
++ * bounded; the least recently used key is dropped when it is full.
++ */
++public final class LoginThrottle {
++  private static final int MAX_KEY_LENGTH = 300;
++
++  private static final class Failure {
++    int count;
++    long firstFailureMillis;
++  }
++
++  private final int maxAttempts;
++  private final long windowMillis;
++  private final LinkedHashMap<String, Failure> failures;
++
++  public LoginThrottle(int maxAttempts, long windowMillis, final int maxKeys) {
++    if (maxAttempts < 1) {
++      throw new IllegalArgumentException("maxAttempts must be at least 1");
++    }
++    if (windowMillis < 1) {
++      throw new IllegalArgumentException("windowMillis must be at least 1");
++    }
++    if (maxKeys < 1) {
++      throw new IllegalArgumentException("maxKeys must be at least 1");
++    }
++    this.maxAttempts = maxAttempts;
++    this.windowMillis = windowMillis;
++    this.failures = new LinkedHashMap<String, Failure>(16, 0.75f, true) {
++      @Override
++      protected boolean removeEldestEntry(Map.Entry<String, Failure> eldest) {
++        return size() > maxKeys;
++      }
++    };
++  }
++
++  /** Returns true if the key has too many recent failures. */
++  public synchronized boolean isBlocked(String key, long nowMillis) {
++    String normalized = normalize(key);
++    Failure failure = failures.get(normalized);
++    if (failure == null) {
++      return false;
++    }
++    if (nowMillis - failure.firstFailureMillis >= windowMillis) {
++      failures.remove(normalized);
++      return false;
++    }
++    return failure.count >= maxAttempts;
++  }
++
++  /** Returns the seconds until the key is no longer blocked, or 0. */
++  public synchronized long retryAfterSeconds(String key, long nowMillis) {
++    Failure failure = failures.get(normalize(key));
++    if (failure == null) {
++      return 0;
++    }
++    long remaining = failure.firstFailureMillis + windowMillis - nowMillis;
++    if (remaining <= 0) {
++      return 0;
++    }
++    return (remaining + 999L) / 1000L;
++  }
++
++  /** Records one failed attempt for the key. */
++  public synchronized void recordFailure(String key, long nowMillis) {
++    String normalized = normalize(key);
++    Failure failure = failures.get(normalized);
++    if (failure == null || nowMillis - failure.firstFailureMillis >= windowMillis) {
++      failure = new Failure();
++      failure.firstFailureMillis = nowMillis;
++      failure.count = 0;
++    }
++    if (failure.count < Integer.MAX_VALUE) {
++      failure.count++;
++    }
++    failures.put(normalized, failure);
++  }
++
++  /** Clears the failure record for the key after a good login. */
++  public synchronized void recordSuccess(String key) {
++    failures.remove(normalize(key));
++  }
++
++  /** Number of keys with a recent failure record. */
++  public synchronized int size() {
++    return failures.size();
++  }
++
++  private static String normalize(String key) {
++    if (key == null) {
++      return "";
++    }
++    String value = key.length() > MAX_KEY_LENGTH ? key.substring(0, MAX_KEY_LENGTH) : key;
++    return value.trim();
++  }
++}
+--- a/appinventor/appengine/src/com/google/appinventor/server/LoginServlet.java
++++ b/appinventor/appengine/src/com/google/appinventor/server/LoginServlet.java
+@@ -26,6 +26,7 @@
+ import com.google.appinventor.server.tokens.TokenProto;
+ 
+ import com.google.appinventor.server.util.CookieUtil;
++import com.google.appinventor.server.util.LoginThrottle;
+ import com.google.appinventor.server.util.PasswordHash;
+ import com.google.appinventor.server.util.UriBuilder;
+ 
+@@ -113,6 +114,11 @@
+   private final PolicyFactory sanitizer = new HtmlPolicyBuilder().allowElements("p").toFactory();
+   private static final boolean DEBUG = Flag.createFlag("appinventor.debugging", false).get();
+ 
++  private static final int LOGIN_MAX_ATTEMPTS = 5;
++  private static final long LOGIN_FAILURE_WINDOW_MILLIS = 15 * 60 * 1000L;
++  private static final LoginThrottle loginThrottle =
++      new LoginThrottle(LOGIN_MAX_ATTEMPTS, LOGIN_FAILURE_WINDOW_MILLIS, 10000);
++
+ 
+   private static final Set<LoginListener> loginListeners = new HashSet<>();
+ 
+@@ -576,11 +582,20 @@
+ 
+     String email = params.get("email");
+     String password = params.get("password"); // We don't check it now
++    String throttleKey = loginThrottleKey(email, req.getRemoteAddr());
++    long now = System.currentTimeMillis();
++    if (loginThrottle.isBlocked(throttleKey, now)) {
++      long retryAfter = loginThrottle.retryAfterSeconds(throttleKey, now);
++      resp.setHeader("Retry-After", Long.toString(Math.max(1L, retryAfter)));
++      fail(req, resp, "Too many failed login attempts. Try again later.", locale);
++      return;
++    }
+     User user = storageIo.getUserFromEmail(email, true);
+     boolean validLogin = false;
+ 
+     String hash = user.getPassword();
+     if ((hash == null) || hash.equals("")) {
++      loginThrottle.recordFailure(throttleKey, System.currentTimeMillis());
+       fail(req, resp, "No Password Set for User", locale);
+       return;
+     }
+@@ -592,9 +607,11 @@
+     }
+ 
+     if (!validLogin) {
++      loginThrottle.recordFailure(throttleKey, System.currentTimeMillis());
+       fail(req, resp, bundle.getString("invalidpassword"), locale);
+       return;
+     }
++    loginThrottle.recordSuccess(throttleKey);
+ 
+     // Upgrade old password hashes to the stronger format after a good login.
+     if (!hash.startsWith(PasswordHash.SHA256_PREFIX)) {
+@@ -643,6 +660,12 @@
+     super.destroy();
+   }
+ 
++  private static String loginThrottleKey(String email, String remoteAddr) {
++    String mail = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
++    String ip = remoteAddr == null ? "" : remoteAddr.trim();
++    return mail + "|" + ip;
++  }
++
+   private static String sanitizeRedirect(String redirect) {
+     if (redirect == null || redirect.isEmpty()) {
+       return null;
