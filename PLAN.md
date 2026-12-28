@@ -29,14 +29,14 @@ Project size: 1,408 Java files, 288 Swift files (242 iOS component sources), 30 
 - [x] `buildserver/util/ProjectUtils.java` lines 88-97: zip slip in `extractProjectFiles`. Copy the canonical-path check from `AARLibrary.java:236-240`.
 - [x] `server/ReceiveBuildServlet.java`: unauthenticated callback; no zip limit (`ByteStreams.toByteArray`), `build.status` `parseInt` can throw, `buildFileDirPath` from URI used in path.
 - [x] `server/FileImporterImpl.java`: no decompressed-size cap; arbitrary entry names accepted.
-- [x] `buildserver/BuildServer.java` lines 962-965: `isBuildRequestAllowed` allows all requests when no password is set. `requiredHosts` defaults to null.
+- [x] `buildserver/BuildServer.java` lines 962-965: `isBuildRequestAllowed` allows all requests when no password is set. `requiredHosts` defaults to null. Patch 18 (section 56) adds a constant-time password compare and a startup warning when no password is set; the open default is kept for local use.
 - [x] `buildserver/BuildServer.java` lines 685-688: retry/failure callback TODOs.
 - [x] `components/runtime/Web.java` line 1089: `XMLTextDecodeAsDictionary` SAX parser without XXE hardening.
 - [x] `components/runtime/BarChartDataModel.java` lines 32-34, 177-182: O(n) operations and sorted-x assumptions (TODO).
 - [x] `server/RestServlet.java` lines 110-122: token expiry check misses far-future timestamps.
 - [ ] `server/project/youngandroid/YoungAndroidProjectService.java` line 439: `convertCodeblocksToBlockly` is a stub.
 - [x] `server/storage/PostgreSQLStorageIo.java`: 4,191 lines; TODOs at 1542, 2379, 3525; `XXX` returns at 3721-3724.
-- [ ] `shared/util/AccountUtil.java` line 101: deprecated `new Long(...)`.
+- [x] `shared/util/AccountUtil.java` line 101: deprecated `new Long(...)`. Fixed in patch 1 (section 34): now `Long.toString(accountId)`.
 
 ### 3. Dead or deprecated code and dependencies
 - [ ] `components/runtime/FusiontablesControl.java`: dead since Google shut down Fusion Tables (2019). ~937 lines.
@@ -657,6 +657,14 @@ Patch: `patches/0017-webviewer-secure-settings.patch` (applies cleanly on top of
 - [x] `setAllowFileAccess(true)` is kept on purpose. Apps and the Companion use local file and asset URLs in the WebViewer (for example `/sdcard/AppInventor/assets/` and `file:///android_asset/`), so turning file access off by default would break existing apps. Local assets also still work without file access. A follow-up could add an opt-in property for apps that do not need local files.
 - [x] Checks run: `git apply --check` on patch 17 (pass). `javac` compiles `WebViewer.java` with zero errors against `lib/android/android-35/android.jar` and the jars in `lib/`, with the runtime sources on the source path and a small stub for the build-generated `GitBuildId` class.
 - [ ] Not run: App Inventor full build or a device/emulator test with a WebViewer app. Cleartext HTTP in the generated manifest stays allowed for now.
+
+### 56. Build server password check and empty-password warning (done in local source tree; saved as a patch)
+Patch: `patches/0018-buildserver-secret-compare.patch` (applies cleanly on top of batch 17 with `git apply --check`).
+- [x] New `buildserver/util/SecretUtil.java`: `constantTimeEquals(expected, actual)` compares UTF-8 bytes with `MessageDigest.isEqual`, which does not stop at the first different byte. A null value never matches; two empty strings match.
+- [x] `BuildServer.isBuildRequestAllowed`: the `Password ` header value is now compared with `SecretUtil.constantTimeEquals` instead of `String.equals`.
+- [x] `BuildServer.main`: logs a warning at startup when `--buildserverPassword` is null or empty, because in that case every build request is allowed. The behavior is kept for local setups that do not set a password.
+- [x] Checks run: `git apply --check` on patch 18 (pass). `javac -Xlint:all` on `SecretUtil` passes. A Java test passed 13 checks: equal strings, last-byte and case differences, longer/shorter values, empty strings, null values, and non-ASCII UTF-8 text.
+- [ ] Not checked: `BuildServer.java` was not compiled (needs the full buildserver classpath). The default open server without a password is still open on purpose; `--requiredHosts` also still defaults to null for callback URLs.
 
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
