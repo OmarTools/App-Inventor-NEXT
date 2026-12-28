@@ -650,6 +650,14 @@ Patch: `patches/0016-ci-workflow-upgrade.patch` (applies cleanly on top of batch
 - [x] Checks run: `git apply --check` on patch 16 (pass). The new YAML parses with PyYAML; a script checked the three triggers, permissions, concurrency, timeout, the 11 step names, and the `always()` condition on the report upload.
 - [ ] Not run: the GitHub Actions job itself (the full `ant` build is not possible on this machine). Checkstyle, dependency and secret scanning, iOS build, and docs build are still open.
 
+### 55. WebViewer secure WebView settings (done in local source tree; saved as a patch)
+Patch: `patches/0017-webviewer-secure-settings.patch` (applies cleanly on top of batch 16 with `git apply --check`).
+- [x] `components/runtime/WebViewer.java`: after `setAllowFileAccess(true)`, the code now turns off cross-origin file access on API 16+ (`setAllowFileAccessFromFileURLs(false)` and `setAllowUniversalAccessFromFileURLs(false)`). These calls only run inside a `Build.VERSION.SDK_INT >= JELLY_BEAN` check because the app minimum SDK is 14.
+- [x] On API 21+, `setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW)` is set. This is already the default for modern target SDKs; the explicit call keeps that default if a project lowers its target.
+- [x] `setAllowFileAccess(true)` is kept on purpose. Apps and the Companion use local file and asset URLs in the WebViewer (for example `/sdcard/AppInventor/assets/` and `file:///android_asset/`), so turning file access off by default would break existing apps. Local assets also still work without file access. A follow-up could add an opt-in property for apps that do not need local files.
+- [x] Checks run: `git apply --check` on patch 17 (pass). `javac` compiles `WebViewer.java` with zero errors against `lib/android/android-35/android.jar` and the jars in `lib/`, with the runtime sources on the source path and a small stub for the build-generated `GitBuildId` class.
+- [ ] Not run: App Inventor full build or a device/emulator test with a WebViewer app. Cleartext HTTP in the generated manifest stays allowed for now.
+
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
 2. Section 2 correctness items (zip slip, ReceiveBuildServlet, BuildServer defaults, SAX hardening, RestServlet expiry, Security.java parsing).

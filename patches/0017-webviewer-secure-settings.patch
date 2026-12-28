@@ -1,0 +1,18 @@
+--- a/appinventor/components/src/com/google/appinventor/components/runtime/WebViewer.java
++++ b/appinventor/components/src/com/google/appinventor/components/runtime/WebViewer.java
+@@ -159,6 +159,15 @@
+     final WebSettings settings = webview.getSettings();
+     settings.setJavaScriptEnabled(true);
+     settings.setAllowFileAccess(true);
++    // Local file URLs inside pages must not read other files or call other origins.
++    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN) {
++      settings.setAllowFileAccessFromFileURLs(false);
++      settings.setAllowUniversalAccessFromFileURLs(false);
++    }
++    // Keep HTTPS pages from loading HTTP content (API 21+; also the default for modern apps).
++    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
++      settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
++    }
+     webview.setFocusable(true);
+     // adds a way to send strings to the javascript
+     wvInterface = new WebViewInterface();
