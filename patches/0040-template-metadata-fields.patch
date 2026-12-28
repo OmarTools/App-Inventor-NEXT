@@ -1,0 +1,84 @@
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/wizards/TemplateUploadWizard.java b/appinventor/appengine/src/com/google/appinventor/client/wizards/TemplateUploadWizard.java
+index 453e141..d55b5ae 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/wizards/TemplateUploadWizard.java
++++ b/appinventor/appengine/src/com/google/appinventor/client/wizards/TemplateUploadWizard.java
+@@ -781,6 +781,21 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+     public String description;
+     public String thumbStr;        // thumbStr and/or screenshotStr can be ""
+     public String screenshotStr;
++    public String id = "";
++    public String category = "";
++    public String[] tags = new String[0];
++    public String level = "";
++    public String minutes = "";
++    public String[] components = new String[0];
++    public String backend = "";
++    public String monetization = "";
++    public String[] requires = new String[0];
++    public String appTheme = "";
++    public String screenshotDarkStr = "";
++    public String version = "";
++    public String updated = "";
++    public String[] languages = new String[0];
++    public String license = "";
+     public ImageResource thumbnail;
+     public ImageResource screenshot;
+ 
+@@ -823,7 +838,57 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+       this.thumbStr = this.thumbStr.substring(1, this.thumbStr.length() -1);
+       this.screenshotStr = value.get("screenshot").toString();
+       this.screenshotStr = this.screenshotStr.substring(1, this.screenshotStr.length() -1);
++      this.id = getOptionalString(value, "id");
++      this.category = getOptionalString(value, "category");
++      this.tags = getOptionalStringArray(value, "tags");
++      this.level = getOptionalString(value, "level");
++      this.minutes = getOptionalString(value, "minutes");
++      this.components = getOptionalStringArray(value, "components");
++      this.backend = getOptionalString(value, "backend");
++      this.monetization = getOptionalString(value, "monetization");
++      this.requires = getOptionalStringArray(value, "requires");
++      this.appTheme = getOptionalString(value, "appTheme");
++      this.screenshotDarkStr = getOptionalString(value, "screenshotDark");
++      this.version = getOptionalString(value, "version");
++      this.updated = getOptionalString(value, "updated");
++      this.languages = getOptionalStringArray(value, "languages");
++      this.license = getOptionalString(value, "license");
+     };
++
++    private static String getOptionalString(JSONObject value, String key) {
++      if (value == null || !value.containsKey(key)) {
++        return "";
++      }
++      JSONValue raw = value.get(key);
++      if (raw == null || raw.isNull() != null) {
++        return "";
++      }
++      if (raw instanceof JSONString) {
++        return ((JSONString) raw).stringValue();
++      }
++      return raw.toString();
++    }
++
++    private static String[] getOptionalStringArray(JSONObject value, String key) {
++      if (value == null || !value.containsKey(key)) {
++        return new String[0];
++      }
++      JSONValue raw = value.get(key);
++      if (raw == null || raw.isNull() != null || !(raw instanceof JSONArray)) {
++        return new String[0];
++      }
++      JSONArray array = (JSONArray) raw;
++      String[] result = new String[array.size()];
++      for (int i = 0; i < array.size(); i++) {
++        JSONValue item = array.get(i);
++        if (item instanceof JSONString) {
++          result[i] = ((JSONString) item).stringValue();
++        } else {
++          result[i] = item == null ? "" : item.toString();
++        }
++      }
++      return result;
++    }
+   }
+ 
+   /**

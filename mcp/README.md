@@ -57,6 +57,17 @@ Example client setup (adjust paths):
 | `validate_project_dir` | `path` | Check an unpacked project folder: properties, screens, blocks, assets, and component types. |
 | `inspect_aia` | `path` | Check an exported `.aia` file, list its components, and count blocks. |
 
+`list_templates` and `validate_template` support these optional template JSON
+fields, in addition to the required `name`, `subtitle`, `description`,
+`screenshot`, and `thumbnail`: `id`, `category`, `tags`, `level`, `minutes`,
+`components`, `backend`, `monetization`, `requires`, `appTheme`,
+`screenshotDark`, `version`, `updated`, `languages`, and `license`. Old templates
+without these fields still pass. `screenshotDark` must point to a non-empty
+file. `level` must be `Beginner`, `Intermediate`, or `Advanced`; `backend` must
+be `none`, `TinyDB`, `CloudDB`, `Supabase`, `Firebase`, `Sheets`, or `REST`;
+`monetization` must be `none`, `ads`, `rewarded`, `IAP`, or `subscription`;
+`appTheme` must be `light` or `dark`; `minutes` must be a positive integer.
+
 ## Write mode (off by default)
 
 Write mode adds `create_project_from_template`. It copies one built-in

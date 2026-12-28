@@ -113,10 +113,18 @@ class McpServerTests(unittest.TestCase):
         (good / "Good.json").write_text(json.dumps({
             "name": "Good", "subtitle": "A good template",
             "description": "Works", "screenshot": "screenshot.png",
-            "thumbnail": "thumbnail.png",
+            "thumbnail": "thumbnail.png", "id": "good-template",
+            "category": "Education", "tags": ["starter", "quiz"],
+            "level": "Beginner", "minutes": 30,
+            "components": ["Button", "Label"], "backend": "TinyDB",
+            "monetization": "none", "requires": ["Ads"],
+            "appTheme": "light", "screenshotDark": "screenshot-dark.png",
+            "version": "1.0.0", "updated": "2026-12-28",
+            "languages": ["en"], "license": "CC-BY-4.0",
         }), encoding="utf-8")
         (good / "screenshot.png").write_bytes(b"png")
         (good / "thumbnail.png").write_bytes(b"png")
+        (good / "screenshot-dark.png").write_bytes(b"png")
         write_aia(good / "Good.zip")
         bad = cls.root / mcp.TEMPLATES_REL / "Bad"
         bad.mkdir(parents=True)
@@ -238,6 +246,37 @@ class McpServerTests(unittest.TestCase):
         self.assertTrue(any("zip" in issue for issue in issues))
         self.assertTrue(mcp.validate_template(self.root, "Good")["ok"])
         self.assertFalse(mcp.validate_template(self.root, "Bad")["ok"])
+        good = by_folder["Good"]
+        self.assertEqual(good["id"], "good-template")
+        self.assertEqual(good["tags"], ["starter", "quiz"])
+        self.assertEqual(good["level"], "Beginner")
+        self.assertEqual(good["minutes"], 30)
+        self.assertEqual(good["backend"], "TinyDB")
+        self.assertEqual(good["screenshotDark"], "screenshot-dark.png")
+        self.assertEqual(good["languages"], ["en"])
+        self.assertEqual(good["license"], "CC-BY-4.0")
+        meta = self.root / mcp.TEMPLATES_REL / "BadMeta"
+        meta.mkdir()
+        (meta / "BadMeta.json").write_text(json.dumps({
+            "name": "BadMeta", "subtitle": "Bad metadata",
+            "description": "Has wrong optional fields", "screenshot": "screenshot.png",
+            "thumbnail": "thumbnail.png", "level": "Expert", "minutes": -5,
+            "tags": "one,two", "requires": [""],
+            "screenshotDark": "missing-dark.png",
+        }), encoding="utf-8")
+        (meta / "screenshot.png").write_bytes(b"png")
+        (meta / "thumbnail.png").write_bytes(b"png")
+        write_aia(meta / "BadMeta.zip")
+        try:
+            bad_meta = mcp.validate_template(self.root, "BadMeta")
+            self.assertFalse(bad_meta["ok"])
+            joined = " ".join(bad_meta["issues"])
+            for text in ("level", "minutes", "tags", "requires", "screenshotDark"):
+                self.assertIn(text, joined)
+        finally:
+            for item in meta.iterdir():
+                item.unlink()
+            meta.rmdir()
         with self.assertRaises(mcp.ToolError):
             mcp.validate_template(self.root, "../Good")
         self.assertEqual(mcp.find_root(str(self.root)), self.root.resolve())

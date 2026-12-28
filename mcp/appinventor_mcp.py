@@ -24,7 +24,7 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "app-inventor-next"
 RUNTIME_REL = Path("components/src/com/google/appinventor/components/runtime")
@@ -35,6 +35,13 @@ DOCS_REL = Path("docs/markdown")
 MAX_ZIP_BYTES = 200 * 1024 * 1024
 MAX_PROJECT_FILES = 5000
 TEMPLATE_FIELDS = ("name", "subtitle", "description", "screenshot", "thumbnail")
+TEMPLATE_METADATA_STRINGS = ("id", "category", "level", "backend", "monetization",
+                             "appTheme", "screenshotDark", "version", "updated", "license")
+TEMPLATE_METADATA_LISTS = ("tags", "components", "requires", "languages")
+TEMPLATE_LEVELS = {"Beginner", "Intermediate", "Advanced"}
+TEMPLATE_BACKENDS = {"none", "TinyDB", "CloudDB", "Supabase", "Firebase", "Sheets", "REST"}
+TEMPLATE_MONETIZATION = {"none", "ads", "rewarded", "IAP", "subscription"}
+TEMPLATE_THEMES = {"light", "dark"}
 SKIP_DIRS = {".git", "node_modules", "build", "dist", ".gradle", "__pycache__"}
 RESOURCE_PREFIX = "appinventor://"
 RESOURCE_URI_RE = re.compile(r"^appinventor://(components|templates|docs)/(.+)$")
@@ -369,7 +376,33 @@ def template_issues(tdir: Path) -> list[str]:
             issues.append(f"missing or empty field: {field}")
     if data.get("name") and data["name"] != tdir.name:
         issues.append(f"name '{data['name']}' does not match folder '{tdir.name}'")
-    for field in ("screenshot", "thumbnail"):
+    for field in TEMPLATE_METADATA_STRINGS:
+        if field not in data:
+            continue
+        value = data[field]
+        if not isinstance(value, str) or not value.strip():
+            issues.append(f"optional field {field} must be a non-empty string")
+    minutes = data.get("minutes")
+    if minutes is not None:
+        valid_minutes = (
+            isinstance(minutes, int) and not isinstance(minutes, bool) and minutes > 0
+        ) or (isinstance(minutes, str) and minutes.strip().isdigit()
+              and int(minutes.strip()) > 0)
+        if not valid_minutes:
+            issues.append("optional field minutes must be a positive integer")
+    for field, allowed in (("level", TEMPLATE_LEVELS), ("backend", TEMPLATE_BACKENDS),
+                           ("monetization", TEMPLATE_MONETIZATION), ("appTheme", TEMPLATE_THEMES)):
+        value = data.get(field)
+        if isinstance(value, str) and value.strip() and value not in allowed:
+            issues.append(f"optional field {field} has unknown value: {value}")
+    for field in TEMPLATE_METADATA_LISTS:
+        if field not in data:
+            continue
+        value = data[field]
+        if not isinstance(value, list) or any(
+                not isinstance(item, str) or not item.strip() for item in value):
+            issues.append(f"optional field {field} must be a list of non-empty strings")
+    for field in ("screenshot", "thumbnail", "screenshotDark"):
         value = data.get(field)
         if isinstance(value, str) and value.strip():
             image = tdir / value
@@ -409,7 +442,8 @@ def list_templates(root: Path | None) -> dict:
             try:
                 parsed = json.loads(json_file.read_text(encoding="utf-8"))
                 if isinstance(parsed, dict):
-                    for key in ("name", "subtitle", "description"):
+                    for key in ("name", "subtitle", "description", "minutes",
+                                *TEMPLATE_METADATA_STRINGS, *TEMPLATE_METADATA_LISTS):
                         if key in parsed:
                             data[key] = parsed[key]
             except (ValueError, json.JSONDecodeError):
