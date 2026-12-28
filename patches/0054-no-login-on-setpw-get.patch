@@ -1,0 +1,60 @@
+diff --git a/appinventor/appengine/src/com/google/appinventor/server/LoginServlet.java b/appinventor/appengine/src/com/google/appinventor/server/LoginServlet.java
+index 372ea66..45a32a5 100644
+--- a/appinventor/appengine/src/com/google/appinventor/server/LoginServlet.java
++++ b/appinventor/appengine/src/com/google/appinventor/server/LoginServlet.java
+@@ -214,11 +214,10 @@ public class LoginServlet extends HttpServlet {
+       if (DEBUG) {
+         LOG.info("setpw email = " + data.email);
+       }
+-      User user = storageIo.getUserFromEmail(data.email, true);
+-      userInfo = new OdeAuthFilter.UserInfo(); // Create new userInfo object
+-      userInfo.setUserId(user.getUserId()); // This effectively logs us in!
+-      out = setCookieOutput(userInfo, req, resp);
+-//      req.getSession().setAttribute("userid", user.getUserId()); // This effectively logs us in!
++      // Do not log the user in here. A GET request must not change login
++      // state, and another site can send the user to this link. The POST
++      // handler sets the password and then logs the user in.
++      out = resp.getWriter();
+       out.println("<html><head><title>Set Your Password</title>\n");
+       out.println("</head>\n<body>\n");
+       out.println("<h1>" + bundle.getString("setyourpassword") + "</h1>\n");
+@@ -476,11 +475,22 @@ public class LoginServlet extends HttpServlet {
+       storageIo.cleanuppwdata();
+       return;
+     } else if (page.equals("setpw")) {
+-      if (userInfo == null || userInfo.getUserId().equals("")) {
+-        fail(req, resp, "Session Timed Out", locale);
++      String uid = getParam(req);
++      if (uid == null) {
++        fail(req, resp, "Invalid Set Password Link", locale);
++        return;
++      }
++      PWData data = storageIo.findPWData(uid);
++      if (data == null || data.timestamp == null
++          || System.currentTimeMillis() - data.timestamp.getTime() > PW_RESET_LINK_MAX_AGE_MILLIS) {
++        fail(req, resp, "Invalid Set Password Link", locale);
++        return;
++      }
++      User user = storageIo.getUserFromEmail(data.email, true);
++      if (user == null) {
++        fail(req, resp, "Invalid Set Password Link", locale);
+         return;
+       }
+-      User user = storageIo.getUser(userInfo.getUserId());
+       String password = params.get("password");
+       if (password == null || password.equals("")) {
+         fail(req, resp, bundle.getString("nopassword"), locale);
+@@ -502,6 +512,13 @@ public class LoginServlet extends HttpServlet {
+       if (userEmail != null) {
+         storageIo.clearPWDataForEmail(userEmail);
+       }
++      userInfo = new OdeAuthFilter.UserInfo();
++      userInfo.setUserId(user.getUserId());
++      userInfo.setIsAdmin(user.getIsAdmin());
++      String newCookie = userInfo.buildCookie(false);
++      if (newCookie != null) {
++        CookieUtil.addAuthCookie(req, resp, newCookie);
++      }
+       String uri = "http://" + req.getServerName();
+       String pPort = publicPort.get();
+       if (pPort.equals("443")) {

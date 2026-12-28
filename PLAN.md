@@ -68,7 +68,7 @@ Project size: 1,408 Java files, 288 Swift files (242 iOS component sources), 30 
 - [x] `server/tokenauth/TokenAuthServiceImpl.java`: `clouddb.secret`, `clouddb.uuid.secret`, `translator.secret`, `chatbot.secret` default to `""`. HMAC tokens are signed with an empty key when flags are unset. No startup check.
 - [x] `server/LogoutServlet.java`: logout only deletes the client cookie. No server-side revocation, so a copied cookie stays valid until idle timeout.
 - [x] `server/project/utils/Security.java`: `decryptUserId`/`decryptProjectId` only catch `NumberFormatException`. Short input makes `substring` throw `StringIndexOutOfBoundsException` (HTTP 500).
-- [x] `appengine/war/WEB-INF/web.xml`: no global security headers (CSP, X-Content-Type-Options, frame options). Login uses GET requests that change state (CSRF risk). Fixed for headers in patch 13 (section 51); the GET login CSRF risk is still open.
+- [x] `appengine/war/WEB-INF/web.xml`: no global security headers (CSP, X-Content-Type-Options, frame options). Login uses GET requests that change state (CSRF risk). Fixed for headers in patch 13 (section 51). Section 95 removes the login side effect from GET `/login/<uid>/setpw`; GET `/login/token` and `/login/stoken` links still log in with a token in the URL, and `/login/sendlink` only shows the form.
 - [x] `misc/emulator-support/aiStarter.py`: route `/replstart/:device` puts the URL path value into a shell command with `shell=True`. Command injection from any local web page (CORS `*`).
 - [x] `misc/emulator-support/aiStarter.py`: `/reset/` is unauthenticated and kills adb and the emulator. CORS `*` allows other sites to call it.
 - [x] `misc/emulator-support/bottle.py`: vendored Bottle 0.12.13 (2013).
@@ -961,6 +961,13 @@ Patch: `patches/0053-template-gallery-translations-rest.patch` (applies cleanly 
 - [x] The script checked that each of the 14 files has all 19 keys once, no duplicate new keys, and the right `{0}` placeholders. Existing line endings kept: `OdeMessages_hu.properties` stays CRLF; the others stay LF. The `OdeMessages_ko_KR.properties` and `OdeMessages_pl.properties` files gained a missing final newline.
 - [x] `git apply --check` on patch 53 (pass).
 - [ ] Not run: full `ant` build, GWT browser compile, or a browser check of the gallery in each language. A speaker of each language should review the text.
+
+### 95. No login on GET password-reset link
+Patch: `patches/0054-no-login-on-setpw-get.patch` (applies cleanly with `git apply --check`).
+- [x] `LoginServlet.doGet` for `/login/<uid>/setpw` no longer logs the user in and no longer sets an authentication cookie. It checks the token and shows the password form.
+- [x] `LoginServlet.doPost` for `/login/<uid>/setpw` now reads the token id from the URL, re-checks the token and its 24-hour age, looks up the user by email, sets the password, clears the reset tokens, and then sets the login cookie before the redirect. A missing, invalid, or expired token now fails with "Invalid Set Password Link" before any password change.
+- [x] Checks run: `javac` compiles `LoginServlet.java` with zero errors; a proxy-request harness ran 4 cases: GET setpw gives the form, no `Set-Cookie` header, and no redirect; POST with an unknown token redirects with "Invalid Set Password Link" and does not set a password; cross-site POST gets 403 with "Cross-site request is not allowed."; POST with an expired token redirects with "Invalid Set Password Link" and does not set a password; `git apply --check` on patch 54 (pass).
+- [ ] Not run: full `ant` build, server tests, and a live password-reset flow in a browser. The harness could not test the successful POST cookie path because this tree has no `authkey`; the compile covers that code path.
 
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
