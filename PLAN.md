@@ -77,13 +77,13 @@ Project size: 1,408 Java files, 288 Swift files (242 iOS component sources), 30 
 - [x] `buildserver/util/Execution.java`: on Windows, rewrites quotes in command args in place. Can change argument values.
 
 ### 7. New findings: iOS (Swift)
-- [x] `components-ios/src/ChartDataBase.swift`: `copy()` returns `-1`. `ChangeDataSource` and `RemoveDataSource` call `fatalError` (app crash). `ImportFromWeb` is TODO.
+- [x] `components-ios/src/ChartDataBase.swift`: `copy()` returns `-1`. `ChangeDataSource` and `RemoveDataSource` call `fatalError` (app crash). `ImportFromWeb` is TODO. Fixed in patch 12 (section 50).
 - [x] `components-ios/src/Chart.swift`: container methods `add`, `setChildWidth`, `setChildHeight` are empty no-ops.
 - [x] `components-ios/src/PhoneStatus.swift`: `installUrl` is not implemented (sends error).
 - [x] `components-ios/src/BluetoothLE.swift`: 18 TODOs; many error paths are ignored or only logged.
 - [x] 49 TODO/FIXME comments in iOS Swift sources (top files: BluetoothLE 18, Ev3Constants 6, FilePicker 3, File 2, Navigation 2, Posenet 2).
 - [x] `components-ios/src/assets/`: old TensorFlow.js bundles `tfjs-1.5.2.js` and `tf-core-1.7.4.min.js`.
-- [x] `aicompanionapp/src/ViewController.swift`: logs rendezvous seed and pairing code with `NSLog` (secret in device log). Rendezvous host is hard-coded (`kDefaultRendezvousServer`).
+- [x] `aicompanionapp/src/ViewController.swift`: logs rendezvous seed and pairing code with `NSLog` (secret in device log). Rendezvous host is hard-coded (`kDefaultRendezvousServer`). The log lines are removed in patch 12 (section 50).
 - [x] `aicompanionapp/src/Info.plist`: no App Transport Security settings found; check before adding cleartext endpoints.
 
 ## Phase 3 - Feature and block ideas (deeper scan)
@@ -606,6 +606,16 @@ Patch: `patches/0011-remove-unused-bottle.patch` (applies cleanly on top of batc
 - [x] No build file lists `bottle.py`; `aiWinDaemonService.py` and `config.py` do not import it.
 - [x] Checks run: `git apply --check` on patch 11 with the original file present (pass); started `aiStarter.py` with `bottle.py` gone and requested `/ping/` on a local port (HTTP 200, `{"status": "OK", "version": "26.255.0"}`); Python did not write a `__pycache__` folder into the source tree (`PYTHONDONTWRITEBYTECODE=1`).
 - [ ] Not run: real browser flow with adb and an emulator. The emulator-support folder still has the old Windows service file `aiWinDaemonService.py` and a tiny `config.py`; they were not changed.
+
+### 50. iOS chart data source crash fix and log secret removal (done in local source tree; saved as a patch)
+Patch: `patches/0012-ios-chart-datasource-and-log-secrets.patch` (applies cleanly on top of batch 11 with `git apply --check`).
+- [x] `components-ios/src/ChartDataBase.swift`: `copy(with:)` now returns `self` like `NonvisibleComponent`, `ViewComponent`, `Trendline`, and `MapFeatureBase`, instead of `-1`.
+- [x] `ChangeDataSource` no longer calls `fatalError`. It unregisters the old observer if the old source is an `ObservableDataSource`, stores the source and key, reads the current value with `getDataValue`, registers as an observer when the source is observable, and refreshes the chart.
+- [x] `RemoveDataSource` no longer calls `fatalError`. It unregisters the observer, clears the source, key, and last value, and refreshes the chart. Existing entries stay, as on Android.
+- [x] `onDataSourceValueChange` now ignores other components, updates the last value with the existing private `updateCurrentDataSourceValue`, and refreshes the chart. Spreadsheet is the only `ObservableDataSource` in the iOS sources; DataFile and Web import are still not implemented.
+- [x] `aicompanionapp/src/ViewController.swift`: removed the three `NSLog` lines that wrote the rendezvous seed, pairing code, and full request values (which include the key) to the device log. The connect request itself is unchanged.
+- [x] Checks run: `git apply --check` on patch 12 (pass). Text review of the changed Swift code against the protocols `DataSource`, `ObservableDataSource`, and `DataSourceChangeListener`, and against `Spreadsheet` methods.
+- [ ] Not checked: Swift compile or app run. There is no Swift toolchain on this Windows machine, so the iOS changes were not built or tested. Manual test on a Mac and iOS device is needed. `ImportFromWeb`, DataFile import, and chart data sources other than Spreadsheet are still missing on iOS.
 
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
