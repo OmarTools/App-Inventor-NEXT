@@ -1,0 +1,67 @@
+--- /dev/null
++++ b/appinventor/buildserver/src/com/google/appinventor/buildserver/util/CommandLineUtil.java
+@@ -0,0 +1,44 @@
++// -*- mode: java; c-basic-offset: 2; -*-
++// Copyright 2026 App Inventor-NEXT contributors
++// Released under the Apache License, Version 2.0
++// http://www.apache.org/licenses/LICENSE-2.0
++
++package com.google.appinventor.buildserver.util;
++
++/**
++ * Helpers for preparing process command lines.
++ */
++public final class CommandLineUtil {
++
++  private CommandLineUtil() {
++  }
++
++  /**
++   * Returns a new argument array for the target platform. The input array is
++   * never changed.
++   *
++   * <p>On Windows, the legacy {@code Runtime.exec} path does not escape double
++   * quotes inside an argument. Each quote is changed to {@code \"} in the
++   * returned copy, which keeps the old behavior without changing the values
++   * held by the caller.
++   *
++   * @param command  command and arguments to copy
++   * @param windows  true to apply the Windows quote handling
++   * @return a new array with the same length
++   */
++  public static String[] forPlatform(String[] command, boolean windows) {
++    if (command == null) {
++      return new String[0];
++    }
++    String[] result = new String[command.length];
++    if (!windows) {
++      System.arraycopy(command, 0, result, 0, command.length);
++      return result;
++    }
++    for (int i = 0; i < command.length; i++) {
++      String arg = command[i];
++      result[i] = arg == null ? null : arg.replace("\"", "\\\"");
++    }
++    return result;
++  }
++}
+--- a/appinventor/buildserver/src/com/google/appinventor/buildserver/util/Execution.java
++++ b/appinventor/buildserver/src/com/google/appinventor/buildserver/util/Execution.java
+@@ -127,14 +127,11 @@
+   public static boolean execute(File workingDir, String[] command, PrintStream out,
+       PrintStream err, int timeoutSeconds) {
+     LOG.log(Level.INFO, "____Executing " + joiner.join(command));
+-    if (System.getProperty("os.name").startsWith("Windows")){
+-      for(int i =0; i < command.length; i++){
+-        command[i] = command[i].replace("\"", "\\\"");
+-      }
+-    }
++    String[] effectiveCommand = CommandLineUtil.forPlatform(
++        command, System.getProperty("os.name").startsWith("Windows"));
+ 
+     try {
+-      Process process = Runtime.getRuntime().exec(command, null, workingDir);
++      Process process = Runtime.getRuntime().exec(effectiveCommand, null, workingDir);
+       // Prevent any interactive shell from waiting for input
+       process.getOutputStream().close();
+       new RedirectStreamHandler(new PrintWriter(out, true), process.getInputStream());

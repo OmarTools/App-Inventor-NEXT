@@ -74,7 +74,7 @@ Project size: 1,408 Java files, 288 Swift files (242 iOS component sources), 30 
 - [x] `misc/emulator-support/bottle.py`: vendored Bottle 0.12.13 (2013).
 - [x] `misc/rendezvous/rendezvous.js`: `JSON.parse(data)` without try/catch can crash the server. No request body size limit. Trusts `X-Forwarded-For`. CORS `*`.
 - [x] `starter/StartSystem.java`: `--dexCacheDir /tmp/dxcache` is hard-coded on Windows too.
-- [x] `buildserver/util/Execution.java`: on Windows, rewrites quotes in command args in place. Can change argument values.
+- [x] `buildserver/util/Execution.java`: on Windows, rewrites quotes in command args in place. Can change argument values. Fixed in patch 15 (section 53): quotes are escaped in a copy.
 
 ### 7. New findings: iOS (Swift)
 - [x] `components-ios/src/ChartDataBase.swift`: `copy()` returns `-1`. `ChangeDataSource` and `RemoveDataSource` call `fatalError` (app crash). `ImportFromWeb` is TODO. Fixed in patch 12 (section 50).
@@ -632,6 +632,13 @@ Patch: `patches/0014-login-throttling.patch` (applies cleanly on top of batch 13
 - [x] `LoginServlet` password login (`doPost`): the key is the lowercased email plus the client IP (`email|remoteAddr`). A blocked request gets HTTP header `Retry-After` (seconds, at least 1) and an error page without checking the password. A missing password hash and a wrong password both count as failures; a good password clears the record.
 - [x] Checks run: `git apply --check` on patch 14 (pass). `javac -Xlint:all` on `LoginThrottle` passes. A Java test passed 25 checks: block at the 5th failure, `Retry-After` rounding (60 s, 1 s, 0 s), window expiry and count restart, success clears the record, key trimming, null and long keys, LRU eviction at the key limit, and bad constructor arguments.
 - [ ] Not checked: `LoginServlet` was not compiled (needs the full server classpath) and no live login test was run. The limiter is per server instance in memory; a multi-instance App Engine deployment needs a shared store (for example memcache) for a global limit. Password reset, email verification, CAPTCHA, and 2FA are still open.
+
+### 53. Build server command arguments are no longer changed in place (done in local source tree; saved as a patch)
+Patch: `patches/0015-windows-command-args-copy.patch` (applies cleanly on top of batch 14 with `git apply --check`).
+- [x] New `buildserver/src/com/google/appinventor/buildserver/util/CommandLineUtil.java`: `forPlatform(String[] command, boolean windows)` always returns a new array. On non-Windows it copies the values; on Windows it copies and changes each `"` to `\"`, which keeps the old escape behavior. A null command gives an empty array and null elements stay null.
+- [x] `Execution.execute(File, String[], PrintStream, PrintStream, int)`: calls `CommandLineUtil.forPlatform(...)` and passes the new array to `Runtime.exec`. The caller's `command` array is no longer changed, so later logging or reuse in the caller sees the original values.
+- [x] Checks run: `git apply --check` on patch 15 (pass). `javac -Xlint:all` passes for `CommandLineUtil.java`. A Java test passed 14 checks: equal values on non-Windows with a new array, quote escaping on Windows for args with spaces, single quotes, empty string, plain text, and null, and the input array is unchanged in both modes.
+- [ ] Not checked: `Execution.java` was not compiled (the buildserver needs its full classpath) and no Windows APK build was run. Process argument quoting on Windows is still the same legacy behavior; this patch only stops the in-place change.
 
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
