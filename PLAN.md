@@ -809,6 +809,13 @@ Patch: `patches/0035-remove-unused-commons-pool.patch` (applies cleanly with `gi
 - [x] Checks run: `git apply --check` on patch 35 (pass). `components/build.xml` parses as valid XML. Search finds no reference to `commons-pool` in Java or build files. A jar listing shows the pool classes inside the Jedis jar.
 - [ ] Not run: full `ant` build. A standalone `javac` compile of `CloudDB.java` hit an unrelated pre-existing compile error (uncaught `JSONException` at line 1466); see section 75.
 
+### 75. Fix uncaught JSONException in CloudDB.getDataValue (done in local source tree; saved as a patch)
+Patch: `patches/0036-fix-clouddb-jsonexception.patch` (applies cleanly with `git apply --check`).
+- [x] `CloudDB.java` line 1466 called `JsonUtil.getObjectFromJson(valueString)` inside the `Callable.call()` method without a `try`/`catch` block. `getObjectFromJson(String)` declares `throws JSONException`, and `org.json.JSONException` is a checked exception. `javac` rejected the file with `unreported exception JSONException; must be caught or declared to be thrown`.
+- [x] Wrapped the call in a `try`/`catch (JSONException e)` block that logs the error and returns `YailList.makeEmptyList()`. This matches the method Javadoc: "If the value is not a List object, or it does not exist, an empty List is returned." The same pattern is used in `FirstRemoved` in the same file.
+- [x] Checks run: `git apply --check` on patch 36 (pass). `javac` compiles `CloudDB.java` with zero errors with the Android runtime classpath. `JSONException` was already imported at line 73; no import change was needed.
+- [ ] Not run: full Android runtime tests and a live CloudDB request with malformed JSON data. A focused unit test for `getDataValue` needs a Redis-backed CloudDB, which is not available here.
+
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
 2. Section 2 correctness items (zip slip, ReceiveBuildServlet, BuildServer defaults, SAX hardening, RestServlet expiry, Security.java parsing).
