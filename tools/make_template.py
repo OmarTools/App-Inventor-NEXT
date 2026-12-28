@@ -42,7 +42,8 @@ def _check_image(path: Path, label: str) -> str:
 def create_template(templates_dir: Path, aia: Path, metadata: Path,
                     screenshot: Path, thumbnail: Path,
                     screenshot_dark: Path | None = None,
-                    extra_screenshots: list[Path] | None = None) -> Path:
+                    extra_screenshots: list[Path] | None = None,
+                    variant: str | None = None) -> Path:
     """Create one template folder and return its path.
 
     Raises TemplateError when an input is bad, the folder exists, or the
@@ -63,6 +64,8 @@ def create_template(templates_dir: Path, aia: Path, metadata: Path,
         raise TemplateError(
             "metadata name must be 1-64 letters, digits, dash, underscore, "
             "and must start with a letter or digit")
+    if variant is not None and variant not in ("Starter", "Complete"):
+        raise TemplateError("variant must be Starter or Complete")
     if not aia.is_file():
         raise TemplateError(f"project file not found: {aia}")
     if aia.suffix.lower() not in (".aia", ".zip"):
@@ -87,6 +90,8 @@ def create_template(templates_dir: Path, aia: Path, metadata: Path,
     if out.exists():
         raise TemplateError(f"template folder already exists: {out}")
     meta = {key: value for key, value in data.items() if key not in IMAGE_FIELDS}
+    if variant is not None:
+        meta["variant"] = variant
     meta["screenshot"] = "screenshot" + shot_suffix
     meta["thumbnail"] = "thumbnail" + thumb_suffix
     if dark_suffix is not None:
@@ -132,11 +137,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--extra-screenshot", action="append", type=Path,
                         default=[], dest="extra_screenshots",
                         help="Extra gallery screenshot; repeat for more screens")
+    parser.add_argument("--variant", choices=("Starter", "Complete"),
+                        help="Template variant: Starter or Complete")
     args = parser.parse_args(argv)
     try:
         out = create_template(args.templates_dir, args.aia, args.metadata,
                               args.screenshot, args.thumbnail,
-                              args.screenshot_dark, args.extra_screenshots)
+                              args.screenshot_dark, args.extra_screenshots,
+                              args.variant)
     except TemplateError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

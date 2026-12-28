@@ -59,6 +59,7 @@ class MakeTemplateTests(unittest.TestCase):
             "name": "MyApp", "subtitle": "A test template",
             "description": "Build a test app.",
             "level": "Beginner", "minutes": 15, "tags": ["test"],
+            "variant": "Starter",
             "screenshot": "old.png", "thumbnail": "old-thumb.png",
         }), encoding="utf-8")
 
@@ -77,6 +78,7 @@ class MakeTemplateTests(unittest.TestCase):
         self.assertNotIn("screenshotDark", meta)
         self.assertEqual(meta["level"], "Beginner")
         self.assertEqual(meta["tags"], ["test"])
+        self.assertEqual(meta["variant"], "Starter")
 
     def test_create_with_dark_image(self) -> None:
         out = tool.create_template(self.templates, self.aia, self.metadata,
@@ -106,10 +108,14 @@ class MakeTemplateTests(unittest.TestCase):
                 "--metadata", str(self.metadata),
                 "--screenshot", str(self.screenshot),
                 "--thumbnail", str(self.thumbnail),
+                "--variant", "Complete",
             ])
         self.assertEqual(code, 0)
         self.assertIn("created", stdout.getvalue())
         self.assertTrue((self.templates / "MyApp" / "MyApp.zip").is_file())
+        meta = json.loads((self.templates / "MyApp" / "MyApp.json")
+                          .read_text(encoding="utf-8"))
+        self.assertEqual(meta["variant"], "Complete")
 
     def test_existing_folder_is_not_changed(self) -> None:
         existing = self.templates / "MyApp"

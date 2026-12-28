@@ -25,7 +25,7 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
-VERSION = "0.9.0"
+VERSION = "0.10.0"
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "app-inventor-next"
 RUNTIME_REL = Path("components/src/com/google/appinventor/components/runtime")
@@ -37,12 +37,14 @@ MAX_ZIP_BYTES = 200 * 1024 * 1024
 MAX_PROJECT_FILES = 5000
 TEMPLATE_FIELDS = ("name", "subtitle", "description", "screenshot", "thumbnail")
 TEMPLATE_METADATA_STRINGS = ("id", "category", "level", "backend", "monetization",
-                             "appTheme", "screenshotDark", "version", "updated", "license")
+                             "appTheme", "screenshotDark", "version", "updated", "license",
+                             "variant")
 TEMPLATE_METADATA_LISTS = ("tags", "components", "requires", "languages", "screenshots")
 TEMPLATE_LEVELS = {"Beginner", "Intermediate", "Advanced"}
 TEMPLATE_BACKENDS = {"none", "TinyDB", "CloudDB", "Supabase", "Firebase", "Sheets", "REST"}
 TEMPLATE_MONETIZATION = {"none", "ads", "rewarded", "IAP", "subscription"}
 TEMPLATE_THEMES = {"light", "dark"}
+TEMPLATE_VARIANTS = {"Starter", "Complete"}
 TEMPLATE_IMAGE_MAX_BYTES = 10 * 1024 * 1024
 TEMPLATE_IMAGE_MAX_SIDE = 10000
 TEMPLATE_TEXT_MAX_BYTES = 2 * 1024 * 1024
@@ -526,7 +528,8 @@ def template_issues(tdir: Path) -> list[str]:
         if not valid_minutes:
             issues.append("optional field minutes must be a positive integer")
     for field, allowed in (("level", TEMPLATE_LEVELS), ("backend", TEMPLATE_BACKENDS),
-                           ("monetization", TEMPLATE_MONETIZATION), ("appTheme", TEMPLATE_THEMES)):
+                           ("monetization", TEMPLATE_MONETIZATION), ("appTheme", TEMPLATE_THEMES),
+                           ("variant", TEMPLATE_VARIANTS)):
         value = data.get(field)
         if isinstance(value, str) and value.strip() and value not in allowed:
             issues.append(f"optional field {field} has unknown value: {value}")

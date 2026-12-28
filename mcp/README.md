@@ -61,9 +61,11 @@ Example client setup (adjust paths):
 fields, in addition to the required `name`, `subtitle`, `description`,
 `screenshot`, and `thumbnail`: `id`, `category`, `tags`, `level`, `minutes`,
 `components`, `backend`, `monetization`, `requires`, `appTheme`,
-`screenshotDark`, `screenshots`, `version`, `updated`, `languages`, and `license`.
-Old templates without these fields still pass. `screenshotDark` and every
-`screenshots` entry must point to a non-empty image file. `level` must be `Beginner`, `Intermediate`, or `Advanced`; `backend` must
+`screenshotDark`, `screenshots`, `version`, `updated`, `languages`, `license`,
+and `variant`. Old templates without these fields still pass. `screenshotDark`
+and every `screenshots` entry must point to a non-empty image file. `level` must
+be `Beginner`, `Intermediate`, or `Advanced`; `variant` must be `Starter` or
+`Complete`; `backend` must
 be `none`, `TinyDB`, `CloudDB`, `Supabase`, `Firebase`, `Sheets`, or `REST`;
 `monetization` must be `none`, `ads`, `rewarded`, `IAP`, or `subscription`;
 `appTheme` must be `light` or `dark`; `minutes` must be a positive integer.

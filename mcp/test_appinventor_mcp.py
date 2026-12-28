@@ -128,6 +128,7 @@ class McpServerTests(unittest.TestCase):
             "screenshots": ["screen2.png"],
             "version": "1.0.0", "updated": "2026-12-28",
             "languages": ["en"], "license": "CC-BY-4.0",
+            "variant": "Starter",
         }), encoding="utf-8")
         (good / "screenshot.png").write_bytes(PNG_BYTES)
         (good / "thumbnail.png").write_bytes(PNG_BYTES)
@@ -264,6 +265,7 @@ class McpServerTests(unittest.TestCase):
         self.assertEqual(good["screenshots"], ["screen2.png"])
         self.assertEqual(good["languages"], ["en"])
         self.assertEqual(good["license"], "CC-BY-4.0")
+        self.assertEqual(good["variant"], "Starter")
         meta = self.root / mcp.TEMPLATES_REL / "BadMeta"
         meta.mkdir()
         (meta / "BadMeta.json").write_text(json.dumps({
@@ -273,6 +275,7 @@ class McpServerTests(unittest.TestCase):
             "tags": "one,two", "requires": [""],
             "screenshotDark": "missing-dark.png",
             "screenshots": ["missing2.png"],
+            "variant": "Partial",
         }), encoding="utf-8")
         (meta / "screenshot.png").write_bytes(PNG_BYTES)
         (meta / "thumbnail.png").write_bytes(PNG_BYTES)
@@ -282,7 +285,7 @@ class McpServerTests(unittest.TestCase):
             self.assertFalse(bad_meta["ok"])
             joined = " ".join(bad_meta["issues"])
             for text in ("level", "minutes", "tags", "requires", "screenshotDark",
-                         "screenshots"):
+                         "screenshots", "variant"):
                 self.assertIn(text, joined)
         finally:
             for item in meta.iterdir():

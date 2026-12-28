@@ -1,0 +1,59 @@
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/wizards/TemplateUploadWizard.java b/appinventor/appengine/src/com/google/appinventor/client/wizards/TemplateUploadWizard.java
+index 191eed5..0d36361 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/wizards/TemplateUploadWizard.java
++++ b/appinventor/appengine/src/com/google/appinventor/client/wizards/TemplateUploadWizard.java
+@@ -659,7 +659,7 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+         .append(template.description).append(' ').append(template.category).append(' ')
+         .append(template.level).append(' ').append(template.backend).append(' ')
+         .append(template.monetization).append(' ').append(template.appTheme).append(' ')
+-        .append(template.id);
++        .append(template.variant).append(' ').append(template.id);
+     for (String tag : template.tags) {
+       text.append(' ').append(tag);
+     }
+@@ -912,6 +912,7 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+     public String appTheme = "";
+     public String screenshotDarkStr = "";
+     public String[] screenshots = new String[0];
++    public String variant = "";
+     public String version = "";
+     public String updated = "";
+     public String[] languages = new String[0];
+@@ -970,6 +971,7 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+       this.appTheme = getOptionalString(value, "appTheme");
+       this.screenshotDarkStr = getOptionalString(value, "screenshotDark");
+       this.screenshots = getOptionalStringArray(value, "screenshots");
++      this.variant = getOptionalString(value, "variant");
+       this.version = getOptionalString(value, "version");
+       this.updated = getOptionalString(value, "updated");
+       this.languages = getOptionalStringArray(value, "languages");
+@@ -1169,6 +1171,7 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+         appendBadge(badgeText, MESSAGES.templateMinutesBadge(info.minutes));
+       }
+       appendBadge(badgeText, info.category);
++      appendBadge(badgeText, info.variant);
+       if (!info.backend.equals("") && !info.backend.equals("none")) {
+         appendBadge(badgeText, info.backend);
+       }
+diff --git a/appinventor/appengine/war/templates/README.md b/appinventor/appengine/war/templates/README.md
+index c2b4454..055eeb6 100644
+--- a/appinventor/appengine/war/templates/README.md
++++ b/appinventor/appengine/war/templates/README.md
+@@ -45,6 +45,7 @@ Optional fields:
+ - `appTheme`: `light` or `dark`.
+ - `screenshotDark`: file name of the dark screenshot.
+ - `screenshots`: list of extra preview image files, shown after `screenshot`.
++- `variant`: `Starter` (UI and empty events to fill in) or `Complete` (working app).
+ - `version`: template version text.
+ - `updated`: last update date, for example `2026-12-28`.
+ - `languages`: list of language codes.
+@@ -72,7 +73,8 @@ python tools/make_template.py \
+ 
+ Add `--screenshot-dark path/to/dark.png` when you have a dark screenshot.
+ Repeat `--extra-screenshot` for more preview screens. Skip it when there are no
+-extra screens.
++extra screens. Use `--variant Starter` or `--variant Complete` to set the
++variant, or leave it out when the template has no variant.
+ The tool copies the images, sets the image fields in the JSON file, and runs
+ the template checks. It never overwrites an existing template folder. If a
+ check fails, it removes the new folder and prints the problems.
