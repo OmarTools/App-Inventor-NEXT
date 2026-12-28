@@ -1,0 +1,49 @@
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/wizards/youngandroid/NewYoungAndroidProjectWizard.java b/appinventor/appengine/src/com/google/appinventor/client/wizards/youngandroid/NewYoungAndroidProjectWizard.java
+index 2174697..34d77d1 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/wizards/youngandroid/NewYoungAndroidProjectWizard.java
++++ b/appinventor/appengine/src/com/google/appinventor/client/wizards/youngandroid/NewYoungAndroidProjectWizard.java
+@@ -35,6 +35,7 @@ import com.google.appinventor.client.widgets.properties.EditableProperty;
+ import com.google.appinventor.client.widgets.properties.PropertyHelpWidget;
+ import com.google.appinventor.client.widgets.properties.SubsetJSONPropertyEditor;
+ import com.google.appinventor.client.wizards.NewProjectWizard;
++import com.google.appinventor.client.wizards.TemplateUploadWizard;
+ import com.google.appinventor.client.youngandroid.TextValidators;
+ import com.google.appinventor.common.utils.StringUtils;
+ import com.google.appinventor.shared.rpc.project.youngandroid.NewYoungAndroidProjectParameters;
+@@ -63,6 +64,7 @@ public class NewYoungAndroidProjectWizard {
+   @UiField protected Dialog addDialog;
+   @UiField protected Button addButton;
+   @UiField protected Button cancelButton;
++  @UiField protected Button templatesButton;
+   @UiField protected LabeledTextBox projectNameTextBox;
+   @UiField(provided = true) YoungAndroidThemeChoicePropertyEditor themeEditor;
+   @UiField(provided = true) SubsetJSONPropertyEditor blockstoolkitEditor;
+@@ -149,6 +151,12 @@ public class NewYoungAndroidProjectWizard {
+     addDialog.hide();
+   }
+ 
++  @UiHandler("templatesButton")
++  protected void openTemplates(ClickEvent e) {
++    addDialog.hide();
++    new TemplateUploadWizard().center();
++  }
++
+   @UiHandler("addButton")
+   protected void addProject(ClickEvent e) {
+     String projectName = projectNameTextBox.getText().trim()
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/wizards/youngandroid/NewYoungAndroidProjectWizard.ui.xml b/appinventor/appengine/src/com/google/appinventor/client/wizards/youngandroid/NewYoungAndroidProjectWizard.ui.xml
+index 4bd308e..846ea88 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/wizards/youngandroid/NewYoungAndroidProjectWizard.ui.xml
++++ b/appinventor/appengine/src/com/google/appinventor/client/wizards/youngandroid/NewYoungAndroidProjectWizard.ui.xml
+@@ -31,6 +31,11 @@
+         <e:YoungAndroidThemeChoicePropertyEditor ui:field="themeEditor"/>
+       </g:FlowPanel>
+       <g:FlowPanel styleName="buttonRow">
++        <g:Button ui:field='templatesButton' styleName="ode-TextButton">
++          <ui:msg key="templatesButton"
++                  description="Text of the button to open the template gallery">Templates
++          </ui:msg>
++        </g:Button>
+         <g:Button ui:field='cancelButton' text='{messages.cancelButton}' styleName="ode-TextButton"/>
+         <g:Button ui:field='addButton' text='{messages.okButton}' styleName="ode-TextButton"/>
+       </g:FlowPanel>
