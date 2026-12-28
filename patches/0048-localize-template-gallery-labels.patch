@@ -1,0 +1,293 @@
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages.java b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages.java
+index c2c3b22..5422d5a 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages.java
++++ b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages.java
+@@ -2206,6 +2206,83 @@ public interface OdeMessages extends Messages, ComponentTranslations {
+   @DefaultMessage("Templates Url: ")
+   @Description("Label for template url wizard.")
+   String newUrlLabel();
++
++  @DefaultMessage("Browse templates")
++  @Description("Text of the button to open the template gallery from the welcome dialog.")
++  String browseTemplatesButton();
++
++  @DefaultMessage("Templates")
++  @Description("Text of the button to open the template gallery from the New Project dialog.")
++  String templatesButton();
++
++  @DefaultMessage("Use template")
++  @Description("Text of the button that creates a project from the selected template.")
++  String templateUseButton();
++
++  @DefaultMessage("Search:")
++  @Description("Label for the template gallery search box.")
++  String templateSearchLabel();
++
++  @DefaultMessage("Search templates")
++  @Description("Placeholder text for the template gallery search box.")
++  String templateSearchPlaceholder();
++
++  @DefaultMessage("Category:")
++  @Description("Label for the template gallery category filter.")
++  String templateCategoryLabel();
++
++  @DefaultMessage("All categories")
++  @Description("Text of the all-categories option in the template gallery filter.")
++  String templateAllCategories();
++
++  @DefaultMessage("No templates match your search.")
++  @Description("Message when no template matches the search or category filter.")
++  String templateNoMatch();
++
++  @DefaultMessage("Choose a template first.")
++  @Description("Message when the user clicks Use template without a selected template.")
++  String templateChooseFirst();
++
++  @DefaultMessage("What you will build")
++  @Description("Heading above the template description in the template gallery.")
++  String templateBuildHeading();
++
++  @DefaultMessage("Components used:")
++  @Description("Label for the list of components in the template details.")
++  String templateComponentsUsed();
++
++  @DefaultMessage("App theme:")
++  @Description("Label for the app theme in the template details.")
++  String templateAppThemeLabel();
++
++  @DefaultMessage("License:")
++  @Description("Label for the license in the template details.")
++  String templateLicenseLabel();
++
++  @DefaultMessage("{0} min")
++  @Description("Template badge with the estimated minutes.")
++  String templateMinutesBadge(String minutes);
++
++  @DefaultMessage("Needs {0}")
++  @Description("Template badge for an extra requirement.")
++  String templateNeedsBadge(String need);
++
++  @DefaultMessage("Dark preview")
++  @Description("Button text to show the dark mode template screenshot.")
++  String templateDarkPreview();
++
++  @DefaultMessage("Light preview")
++  @Description("Button text to return to the light mode template screenshot.")
++  String templateLightPreview();
++
++  @DefaultMessage("Previous screen")
++  @Description("Button text to show the previous template screenshot.")
++  String templatePreviousScreen();
++
++  @DefaultMessage("Next screen")
++  @Description("Button text to show the next template screenshot.")
++  String templateNextScreen();
++
+   // Used in wizards/ProjectUploadWizard.java
+ 
+   @DefaultMessage("Import Project...")
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/explorer/dialogs/NoProjectDialogBox.ui.xml b/appinventor/appengine/src/com/google/appinventor/client/explorer/dialogs/NoProjectDialogBox.ui.xml
+index fadc384..685dd2f 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/explorer/dialogs/NoProjectDialogBox.ui.xml
++++ b/appinventor/appengine/src/com/google/appinventor/client/explorer/dialogs/NoProjectDialogBox.ui.xml
+@@ -11,6 +11,7 @@
+     ui:generateLocales="default">
+ 
+   <ui:with type="com.google.appinventor.client.Images" field="res"/>
++  <ui:with field="messages" type="com.google.appinventor.client.OdeMessages"/>
+ 
+   <g:HTMLPanel>
+     <g:Button ui:field='topInvisible' styleName="FocusTrap"/>
+@@ -113,11 +114,8 @@
+     </div>
+ 
+     <div class="ode-bottomRow">
+-      <g:Button ui:field='browseTemplates' styleName="ode-noDialogNewProject">
+-        <ui:msg key="browseTemplatesButton"
+-                description="Text of the button to open the template gallery">Browse templates
+-        </ui:msg>
+-      </g:Button>
++      <g:Button ui:field='browseTemplates' text="{messages.browseTemplatesButton}"
++                styleName="ode-noDialogNewProject"/>
+       <g:Button ui:field='noDialogNewProject' styleName="ode-noDialogNewProject">
+         <ui:msg key="startProjectButton" description="Text of the button to start a new project"
+         >Start a blank project
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/wizards/TemplateUploadWizard.java b/appinventor/appengine/src/com/google/appinventor/client/wizards/TemplateUploadWizard.java
+index 61759b2..191eed5 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/wizards/TemplateUploadWizard.java
++++ b/appinventor/appengine/src/com/google/appinventor/client/wizards/TemplateUploadWizard.java
+@@ -318,7 +318,7 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+     // Initialize the UI
+     this.setStylePrimaryName("ode-DialogBox");
+     setUpUiAndFinishCommand();
+-    getConfirmButton().setText("Use template");
++    getConfirmButton().setText(MESSAGES.templateUseButton());
+   }
+ 
+   /**
+@@ -358,7 +358,7 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+         public void execute() {
+           if (selectedTemplateNAME == null) {
+             center();
+-            Window.alert("Choose a template first.");
++            Window.alert(MESSAGES.templateChooseFirst());
+             return;
+           }
+           // Make sure the project name is legal and unique.
+@@ -418,7 +418,7 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+     templateFilterPanel = new FlowPanel();
+     templateFilterPanel.setStyleName("ode-HorizontalLayout");
+     templateSearch = new TextBox();
+-    templateSearch.getElement().setPropertyString("placeholder", "Search templates");
++    templateSearch.getElement().setPropertyString("placeholder", MESSAGES.templateSearchPlaceholder());
+     templateSearch.addKeyUpHandler(new KeyUpHandler() {
+       @Override
+       public void onKeyUp(KeyUpEvent event) {
+@@ -432,9 +432,9 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+         renderFilteredTemplates();
+       }
+     });
+-    templateFilterPanel.add(new Label("Search:"));
++    templateFilterPanel.add(new Label(MESSAGES.templateSearchLabel()));
+     templateFilterPanel.add(templateSearch);
+-    templateFilterPanel.add(new Label("Category:"));
++    templateFilterPanel.add(new Label(MESSAGES.templateCategoryLabel()));
+     templateFilterPanel.add(categoryFilter);
+     panel.add(templateFilterPanel);
+ 
+@@ -622,7 +622,7 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+     while (categoryFilter.getItemCount() > 0) {
+       categoryFilter.removeItem(0);
+     }
+-    categoryFilter.addItem("All categories");
++    categoryFilter.addItem(MESSAGES.templateAllCategories());
+     ArrayList<String> categories = new ArrayList<String>();
+     for (TemplateInfo template : templates) {
+       if (template.category == null || template.category.length() == 0) {
+@@ -681,7 +681,7 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+         ? "" : categoryFilter.getValue(categoryFilter.getSelectedIndex());
+     ArrayList<TemplateInfo> visible = new ArrayList<TemplateInfo>();
+     for (TemplateInfo template : currentTemplates) {
+-      if (category.length() > 0 && !category.equals("All categories")
++      if (category.length() > 0 && !category.equals(MESSAGES.templateAllCategories())
+           && !category.equalsIgnoreCase(template.category)) {
+         continue;
+       }
+@@ -696,7 +696,7 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+     if (visible.isEmpty()) {
+       selectedTemplateNAME = null;
+       disableOkButton();
+-      templatePanel.add(new Label("No templates match your search."));
++      templatePanel.add(new Label(MESSAGES.templateNoMatch()));
+       return;
+     }
+     enableOkButton();
+@@ -1019,13 +1019,13 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+     private static Label title = new Label();
+     private static Label subtitle = new Label();
+     private static Label badges = new Label();
+-    private static Label buildHeading = new Label("What you will build");
++    private static Label buildHeading = new Label();
+     private static HTML descriptionHtml = new HTML();
+     private static HTML detailsHtml = new HTML();
+     private static Image image = new Image();
+-    private static Button themeToggle = new Button("Dark preview");
+-    private static Button prevShot = new Button("Previous screen");
+-    private static Button nextShot = new Button("Next screen");
++    private static Button themeToggle = new Button();
++    private static Button prevShot = new Button();
++    private static Button nextShot = new Button();
+     private static Label shotCounter = new Label();
+     private static TemplateInfo currentInfo = null;
+     private static String currentHostUrl = "";
+@@ -1041,7 +1041,8 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+             return;
+           }
+           showingDark = !showingDark;
+-          themeToggle.setText(showingDark ? "Light preview" : "Dark preview");
++          themeToggle.setText(showingDark ? MESSAGES.templateLightPreview()
++              : MESSAGES.templateDarkPreview());
+           updateImage();
+         }
+       });
+@@ -1159,12 +1160,13 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+       currentShotIndex = 0;
+       title.setText(info.name);
+       subtitle.setText(info.subtitle);
++      buildHeading.setText(MESSAGES.templateBuildHeading());
+       descriptionHtml.setHTML(info.description);
+ 
+       StringBuilder badgeText = new StringBuilder();
+       appendBadge(badgeText, info.level);
+       if (!info.minutes.equals("")) {
+-        appendBadge(badgeText, info.minutes + " min");
++        appendBadge(badgeText, MESSAGES.templateMinutesBadge(info.minutes));
+       }
+       appendBadge(badgeText, info.category);
+       if (!info.backend.equals("") && !info.backend.equals("none")) {
+@@ -1174,7 +1176,7 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+         appendBadge(badgeText, info.monetization);
+       }
+       for (String need : info.requires) {
+-        appendBadge(badgeText, "Needs " + need);
++        appendBadge(badgeText, MESSAGES.templateNeedsBadge(need));
+       }
+       for (String tag : info.tags) {
+         appendBadge(badgeText, "#" + tag);
+@@ -1183,7 +1185,9 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+ 
+       SafeHtmlBuilder details = new SafeHtmlBuilder();
+       if (info.components.length > 0) {
+-        details.appendHtmlConstant("<b>Components used:</b> ");
++        details.appendHtmlConstant("<b>");
++        details.appendEscaped(MESSAGES.templateComponentsUsed());
++        details.appendHtmlConstant("</b> ");
+         for (int k = 0; k < info.components.length; k++) {
+           if (k > 0) {
+             details.appendEscaped(", ");
+@@ -1193,18 +1197,24 @@ public class TemplateUploadWizard extends Wizard implements NewUrlDialogCallback
+         details.appendHtmlConstant("<br>");
+       }
+       if (info.appTheme.length() > 0) {
+-        details.appendHtmlConstant("<b>App theme:</b> ");
++        details.appendHtmlConstant("<b>");
++        details.appendEscaped(MESSAGES.templateAppThemeLabel());
++        details.appendHtmlConstant("</b> ");
+         details.appendEscaped(info.appTheme);
+         details.appendHtmlConstant("<br>");
+       }
+       if (info.license.length() > 0) {
+-        details.appendHtmlConstant("<b>License:</b> ");
++        details.appendHtmlConstant("<b>");
++        details.appendEscaped(MESSAGES.templateLicenseLabel());
++        details.appendHtmlConstant("</b> ");
+         details.appendEscaped(info.license);
+       }
+       detailsHtml.setHTML(details.toSafeHtml().asString());
+ 
+       themeToggle.setVisible(!info.screenshotDarkStr.equals(""));
+-      themeToggle.setText("Dark preview");
++      themeToggle.setText(MESSAGES.templateDarkPreview());
++      prevShot.setText(MESSAGES.templatePreviousScreen());
++      nextShot.setText(MESSAGES.templateNextScreen());
+       updateImage();
+       image.setWidth("240px");
+       image.setHeight("400px");
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/wizards/youngandroid/NewYoungAndroidProjectWizard.ui.xml b/appinventor/appengine/src/com/google/appinventor/client/wizards/youngandroid/NewYoungAndroidProjectWizard.ui.xml
+index 846ea88..e08b6fa 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/wizards/youngandroid/NewYoungAndroidProjectWizard.ui.xml
++++ b/appinventor/appengine/src/com/google/appinventor/client/wizards/youngandroid/NewYoungAndroidProjectWizard.ui.xml
+@@ -31,11 +31,8 @@
+         <e:YoungAndroidThemeChoicePropertyEditor ui:field="themeEditor"/>
+       </g:FlowPanel>
+       <g:FlowPanel styleName="buttonRow">
+-        <g:Button ui:field='templatesButton' styleName="ode-TextButton">
+-          <ui:msg key="templatesButton"
+-                  description="Text of the button to open the template gallery">Templates
+-          </ui:msg>
+-        </g:Button>
++        <g:Button ui:field='templatesButton' text='{messages.templatesButton}'
++                  styleName="ode-TextButton"/>
+         <g:Button ui:field='cancelButton' text='{messages.cancelButton}' styleName="ode-TextButton"/>
+         <g:Button ui:field='addButton' text='{messages.okButton}' styleName="ode-TextButton"/>
+       </g:FlowPanel>
