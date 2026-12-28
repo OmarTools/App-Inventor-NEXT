@@ -357,7 +357,7 @@ All items come from reading `appengine/war/templates/`, `TemplateUploadWizard.ja
 - [x] Authoring tool: a CLI script (or Designer "Export as template" action) that takes an .aia + metadata + screenshots and writes the template folder. Add `README.md` in `appengine/war/templates/` for authors. Done in section 81: `tools/make_template.py` and patch 41 (`appengine/war/templates/README.md`).
 - [~] Validation test in CI: for every template folder check JSON parses, required files exist, zip structure is valid, `project.properties` is clean, assets listed exist, no keys/emails/personal package paths/private URLs, screenshot and thumbnail sizes, no placeholder ad unit IDs, and run at least one build per template on the buildserver. Section 80 adds all offline checks to `validate_template` and `--check-templates` (MCP server 0.8.0). Still open: run the check on real source in CI (the source tree is not in this repo yet) and run one build per template on a buildserver.
 - [ ] Template QA checklist: tested in Companion and packaged build on Android 10+ and Android 15 (edge-to-edge, dark mode), large text and screen reader labels, no hard-coded secrets, assets are CC0/OFL or original, no real brand logos, no trademarked clones (avoid names like "Wordle" or "Flappy"), Play families/ads policy notes for kid-facing templates, simple "edit me" comments inside blocks.
-- [ ] Keep a `how-to-publish.md` in every commercial template: store listing text, privacy policy points, permissions used, ad/IAP placement, test plan.
+- [~] Keep a `how-to-publish.md` in every commercial template: store listing text, privacy policy points, permissions used, ad/IAP placement, test plan. Section 91 adds a check for this file when `monetization` is `ads`, `rewarded`, `IAP`, or `subscription`, plus `--publish-doc` in the authoring tool. Still open: no commercial template folders exist yet.
 
 ### 25. Template catalog plan (trendy and income-friendly)
 Monetization patterns: rewarded ads (extra life/hint), banner/interstitial ads, "remove ads" and premium packs via in-app purchases, subscriptions, or selling the template/source to small businesses. Ads and billing need Phase 5 components first; templates below note dependencies.
@@ -864,7 +864,7 @@ Patch: `patches/0041-template-authoring-guide.patch` (applies cleanly with `git 
 - [x] New `tools/test_make_template.py`: 8 tests pass. They cover normal creation, dark screenshot, CLI return code, existing folder protection, bad names, missing required metadata, missing dark arg, bad zip cleanup, missing asset cleanup, and CLI errors.
 - [x] CI workflow `.github/workflows/mcp-tests.yml` now triggers on `tools/**` and runs `python tools/test_make_template.py` after the MCP tests.
 - [x] Checks run: `python tools/test_make_template.py` (8 tests pass); `python mcp/test_appinventor_mcp.py` with `APP_INVENTOR_ROOT` (16 tests pass); `python mcp/appinventor_mcp.py --check-templates` with the new README in the source tree (12 templates, 0 failures); `git apply --check` on patch 41 (pass); `python -m py_compile` on the new tool and test (pass).
-- [ ] Not run: CI on GitHub, a Designer "Export as template" action, and template variant folders (`Starter` and `Complete`). The template gallery UI is still open.
+- [ ] Not run: CI on GitHub, a Designer "Export as template" action, and template variant folders (`Starter` and `Complete`). The template gallery UI is still open. (The authoring tool now has 11 tests after sections 86, 89, and 91.)
 
 ### 82. Bundle the YR translate tutorial locally
 Patch: `patches/0042-bundle-translate-tutorial.patch` (applies cleanly with `git apply --check`).
@@ -930,6 +930,14 @@ Patch: `patches/0049-template-variant-field.patch` (applies cleanly with `git ap
 - [x] Updated section 35: log4j 1.2.16 removal is done (patch 26, section 65); keyczar 0.66, server logging migration, and the `HttpOnly` cookie flag are still open. Marked the CI workflow item done: this repo runs MCP and authoring-tool tests in `.github/workflows/mcp-tests.yml`, and patch 16 adds the template check step to the source `ant.yml` when `mcp/` is present. Marked MCP build submission done (v0.6, section 60); more write tools remain open.
 - [x] Checked the open items in sections 80, 86, 87, and 89. They still describe real remaining work (CI on real source, buildserver template build, true New Project tab layout, translations, Starter/Complete folders).
 - [ ] Still open in the plan: Starter and Complete template folders, template QA and localization, keyczar replacement, Guava 20/GWT client upgrade, `HttpOnly` cookie flow, and the larger UI, component, backend, and CI items.
+
+### 91. Publish notes for commercial templates (`how-to-publish.md`)
+Patch: `patches/0050-commercial-template-publish-doc.patch` (applies cleanly with `git apply --check`).
+- [x] MCP server version 0.11.0: `template_issues` now requires `how-to-publish.md` when `monetization` is `ads`, `rewarded`, `IAP`, or `subscription`. The file must be non-empty, under the text size limit, contain no secret/email/private URL/private path patterns, and have these second-level headings: `## Store listing`, `## Privacy`, `## Permissions`, `## Ads and purchases`, and `## Test plan`.
+- [x] `tools/make_template.py` has `--publish-doc path/to/file.md`. It copies the file to `how-to-publish.md`, rejects a missing or non-Markdown file, and asks for the flag when metadata sets a commercial `monetization` value. The source `appengine/war/templates/README.md` (patch 50) documents the flag, the file check, and a sample section layout.
+- [x] `mcp/README.md` documents the new check.
+- [x] Checks run: `python mcp/test_appinventor_mcp.py` with `APP_INVENTOR_ROOT` (16 tests pass; the template test now covers missing doc, missing section, email leak, and a clean doc); `python tools/test_make_template.py` (11 tests pass; CLI copies the doc, and a commercial template without the flag or with missing sections is rejected and cleaned up); `python mcp/appinventor_mcp.py --check-templates` (12 templates, 0 failures); `python mcp/appinventor_mcp.py --version` prints `0.11.0`; `python -m py_compile` on the changed Python files (pass); `git apply --check` on patch 50 (pass).
+- [ ] Not run: full `ant` build, GWT browser compile, and GitHub Actions. No commercial template was added yet.
 
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).

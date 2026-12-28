@@ -1,0 +1,74 @@
+diff --git a/appinventor/appengine/war/templates/README.md b/appinventor/appengine/war/templates/README.md
+index 055eeb6..d07763b 100644
+--- a/appinventor/appengine/war/templates/README.md
++++ b/appinventor/appengine/war/templates/README.md
+@@ -14,6 +14,7 @@ folder name.
+   thumbnail.png        small preview image
+   screenshot-2.png     optional extra preview image (any file name works)
+   screenshot-dark.png  optional dark mode preview
++  how-to-publish.md    store listing and policy notes for commercial templates
+   index.html           optional extra page (existing templates only)
+ ```
+ 
+@@ -68,13 +69,17 @@ python tools/make_template.py \
+   --screenshot path/to/screenshot.png \
+   --thumbnail path/to/thumbnail.png \
+   --extra-screenshot path/to/screen2.png \
+-  --extra-screenshot path/to/screen3.png
++  --extra-screenshot path/to/screen3.png \
++  --publish-doc path/to/how-to-publish.md
+ ```
+ 
+ Add `--screenshot-dark path/to/dark.png` when you have a dark screenshot.
+ Repeat `--extra-screenshot` for more preview screens. Skip it when there are no
+ extra screens. Use `--variant Starter` or `--variant Complete` to set the
+-variant, or leave it out when the template has no variant.
++variant, or leave it out when the template has no variant. Pass
++`--publish-doc path/to/how-to-publish.md` when the template has ads, rewarded
++ads, in-app purchases, or subscriptions. The file is copied as
++`how-to-publish.md`.
+ The tool copies the images, sets the image fields in the JSON file, and runs
+ the template checks. It never overwrites an existing template folder. If a
+ check fails, it removes the new folder and prints the problems.
+@@ -94,6 +99,41 @@ The checks cover:
+ - Zip paths, `project.properties`, screen JSON, and asset references.
+ - API keys, private keys, emails, personal paths, private URLs, and
+   placeholder ad unit IDs.
++- For templates with `monetization` set to `ads`, `rewarded`, `IAP`, or
++  `subscription`: `how-to-publish.md` exists, has no private data, and has
++  these second-level headings: `## Store listing`, `## Privacy`,
++  `## Permissions`, `## Ads and purchases`, `## Test plan`.
++
++## Publish notes for commercial templates
++
++A commercial template needs `how-to-publish.md` in its folder. Use these
++sections:
++
++```markdown
++## Store listing
++
++Short app title, store description, and keywords.
++
++## Privacy
++
++What data the app stores or sends. Who can see it. Contact method that is
++not a personal email address.
++
++## Permissions
++
++Android permissions the app uses and why it needs each one.
++
++## Ads and purchases
++
++Where ads appear, which ad formats are used, and what each purchase unlocks.
++
++## Test plan
++
++Steps to check the app, ads or purchases, restore flow, and offline behavior.
++```
++
++Do not put API keys, passwords, personal email addresses, private URLs, or
++local file paths in this file.
+ 
+ ## Template quality checklist
+ 

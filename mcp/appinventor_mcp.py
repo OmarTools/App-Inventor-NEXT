@@ -25,7 +25,7 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
-VERSION = "0.10.0"
+VERSION = "0.11.0"
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "app-inventor-next"
 RUNTIME_REL = Path("components/src/com/google/appinventor/components/runtime")
@@ -45,6 +45,9 @@ TEMPLATE_BACKENDS = {"none", "TinyDB", "CloudDB", "Supabase", "Firebase", "Sheet
 TEMPLATE_MONETIZATION = {"none", "ads", "rewarded", "IAP", "subscription"}
 TEMPLATE_THEMES = {"light", "dark"}
 TEMPLATE_VARIANTS = {"Starter", "Complete"}
+TEMPLATE_COMMERCIAL = {"ads", "rewarded", "IAP", "subscription"}
+TEMPLATE_PUBLISH_SECTIONS = ("store listing", "privacy", "permissions",
+                             "ads and purchases", "test plan")
 TEMPLATE_IMAGE_MAX_BYTES = 10 * 1024 * 1024
 TEMPLATE_IMAGE_MAX_SIDE = 10000
 TEMPLATE_TEXT_MAX_BYTES = 2 * 1024 * 1024
@@ -494,6 +497,34 @@ def _collect_asset_refs(node: object, out: set[str]) -> None:
             _collect_asset_refs(item, out)
 
 
+def _publish_doc_issues(tdir: Path, commercial: bool) -> list[str]:
+    doc = tdir / "how-to-publish.md"
+    if not doc.is_file():
+        if commercial:
+            return ["monetization is set but how-to-publish.md is missing"]
+        return []
+    issues: list[str] = []
+    size = doc.stat().st_size
+    if size == 0:
+        return ["how-to-publish.md is empty"]
+    if size > TEMPLATE_TEXT_MAX_BYTES:
+        return [f"how-to-publish.md is too large: {size} bytes"]
+    try:
+        text = doc.read_text(encoding="utf-8", errors="replace")
+    except OSError as exc:
+        return [f"how-to-publish.md cannot be read: {exc}"]
+    if not text.strip():
+        return ["how-to-publish.md is empty"]
+    issues.extend(_template_text_issues(text, "how-to-publish.md"))
+    if commercial:
+        headings = {m.group(1).strip().lower()
+                    for m in re.finditer(r"(?m)^##\s+(.+?)\s*$", text)}
+        for section in TEMPLATE_PUBLISH_SECTIONS:
+            if section not in headings:
+                issues.append(f"how-to-publish.md is missing section: ## {section.title()}")
+    return issues
+
+
 def template_issues(tdir: Path) -> list[str]:
     issues: list[str] = []
     json_file = _template_json(tdir)
@@ -533,6 +564,9 @@ def template_issues(tdir: Path) -> list[str]:
         value = data.get(field)
         if isinstance(value, str) and value.strip() and value not in allowed:
             issues.append(f"optional field {field} has unknown value: {value}")
+    monetization = data.get("monetization")
+    issues.extend(_publish_doc_issues(
+        tdir, isinstance(monetization, str) and monetization in TEMPLATE_COMMERCIAL))
     for field in TEMPLATE_METADATA_LISTS:
         if field not in data:
             continue

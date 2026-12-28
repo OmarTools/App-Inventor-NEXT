@@ -291,6 +291,45 @@ class McpServerTests(unittest.TestCase):
             for item in meta.iterdir():
                 item.unlink()
             meta.rmdir()
+        paid = self.root / mcp.TEMPLATES_REL / "Paid"
+        paid.mkdir()
+        (paid / "Paid.json").write_text(json.dumps({
+            "name": "Paid", "subtitle": "Paid template",
+            "description": "Has ads", "screenshot": "screenshot.png",
+            "thumbnail": "thumbnail.png", "monetization": "ads",
+        }), encoding="utf-8")
+        (paid / "screenshot.png").write_bytes(PNG_BYTES)
+        (paid / "thumbnail.png").write_bytes(PNG_BYTES)
+        write_aia(paid / "Paid.zip")
+        try:
+            missing_doc = mcp.validate_template(self.root, "Paid")
+            self.assertFalse(missing_doc["ok"])
+            self.assertIn("how-to-publish.md", " ".join(missing_doc["issues"]))
+            publish = paid / "how-to-publish.md"
+            publish.write_text("## Store listing\n\nA quiz app.\n", encoding="utf-8")
+            partial = mcp.validate_template(self.root, "Paid")
+            self.assertFalse(partial["ok"])
+            self.assertIn("missing section", " ".join(partial["issues"]))
+            publish.write_text(
+                "## Store listing\n\nA quiz app.\n\n"
+                "## Privacy\n\nContact test@example.com for help.\n\n"
+                "## Permissions\n\nNone.\n\n"
+                "## Ads and purchases\n\nBanner ad.\n\n"
+                "## Test plan\n\nRun the app.\n", encoding="utf-8")
+            leaked = mcp.validate_template(self.root, "Paid")
+            self.assertFalse(leaked["ok"])
+            self.assertIn("email address", " ".join(leaked["issues"]))
+            publish.write_text(
+                "## Store listing\n\nA quiz app.\n\n"
+                "## Privacy\n\nThe app sends no personal data.\n\n"
+                "## Permissions\n\nNone.\n\n"
+                "## Ads and purchases\n\nBanner ad on the home screen.\n\n"
+                "## Test plan\n\nOpen the app and check the banner.\n", encoding="utf-8")
+            self.assertTrue(mcp.validate_template(self.root, "Paid")["ok"])
+        finally:
+            for item in paid.iterdir():
+                item.unlink()
+            paid.rmdir()
         content = self.root / mcp.TEMPLATES_REL / "BadContent"
         content.mkdir()
         (content / "BadContent.json").write_text(json.dumps({

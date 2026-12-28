@@ -43,7 +43,8 @@ def create_template(templates_dir: Path, aia: Path, metadata: Path,
                     screenshot: Path, thumbnail: Path,
                     screenshot_dark: Path | None = None,
                     extra_screenshots: list[Path] | None = None,
-                    variant: str | None = None) -> Path:
+                    variant: str | None = None,
+                    publish_doc: Path | None = None) -> Path:
     """Create one template folder and return its path.
 
     Raises TemplateError when an input is bad, the folder exists, or the
@@ -73,6 +74,14 @@ def create_template(templates_dir: Path, aia: Path, metadata: Path,
     if "screenshotDark" in data and screenshot_dark is None:
         raise TemplateError(
             "metadata lists screenshotDark; pass --screenshot-dark")
+    if data.get("monetization") in mcp.TEMPLATE_COMMERCIAL and publish_doc is None:
+        raise TemplateError(
+            "metadata monetization needs --publish-doc")
+    if publish_doc is not None:
+        if not publish_doc.is_file():
+            raise TemplateError(f"publish doc file not found: {publish_doc}")
+        if publish_doc.suffix.lower() != ".md":
+            raise TemplateError(f"publish doc must be a Markdown file: {publish_doc}")
     extras = list(extra_screenshots or [])
     if "screenshots" in data and not extras:
         raise TemplateError(
@@ -107,6 +116,8 @@ def create_template(templates_dir: Path, aia: Path, metadata: Path,
             shutil.copyfile(screenshot_dark, out / meta["screenshotDark"])
         for shot, out_name in extra_files:
             shutil.copyfile(shot, out / out_name)
+        if publish_doc is not None:
+            shutil.copyfile(publish_doc, out / "how-to-publish.md")
         (out / (name + ".json")).write_text(
             json.dumps(meta, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         issues = mcp.template_issues(out)
@@ -139,12 +150,14 @@ def main(argv: list[str] | None = None) -> int:
                         help="Extra gallery screenshot; repeat for more screens")
     parser.add_argument("--variant", choices=("Starter", "Complete"),
                         help="Template variant: Starter or Complete")
+    parser.add_argument("--publish-doc", type=Path,
+                        help="Markdown publish notes; needed for commercial templates")
     args = parser.parse_args(argv)
     try:
         out = create_template(args.templates_dir, args.aia, args.metadata,
                               args.screenshot, args.thumbnail,
                               args.screenshot_dark, args.extra_screenshots,
-                              args.variant)
+                              args.variant, args.publish_doc)
     except TemplateError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

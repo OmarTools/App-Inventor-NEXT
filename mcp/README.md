@@ -69,6 +69,10 @@ be `Beginner`, `Intermediate`, or `Advanced`; `variant` must be `Starter` or
 be `none`, `TinyDB`, `CloudDB`, `Supabase`, `Firebase`, `Sheets`, or `REST`;
 `monetization` must be `none`, `ads`, `rewarded`, `IAP`, or `subscription`;
 `appTheme` must be `light` or `dark`; `minutes` must be a positive integer.
+When `monetization` is `ads`, `rewarded`, `IAP`, or `subscription`, the
+template folder must have `how-to-publish.md` with `## Store listing`,
+`## Privacy`, `## Permissions`, `## Ads and purchases`, and `## Test plan`
+sections. The file is checked for secret, email, and private URL patterns.
 
 Template checks also verify the `.zip` project: `project.properties` has a
 valid `main` package and safe relative `assets`, `source`, and `build` paths;

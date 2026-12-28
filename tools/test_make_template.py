@@ -101,6 +101,8 @@ class MakeTemplateTests(unittest.TestCase):
         self.assertTrue((out / "screenshot-3.webp").is_file())
 
     def test_cli(self) -> None:
+        publish_doc = self.base / "publish.md"
+        publish_doc.write_text("## Store listing\n\nA test app.\n", encoding="utf-8")
         stdout = io.StringIO()
         with redirect_stdout(stdout):
             code = tool.main([
@@ -109,13 +111,44 @@ class MakeTemplateTests(unittest.TestCase):
                 "--screenshot", str(self.screenshot),
                 "--thumbnail", str(self.thumbnail),
                 "--variant", "Complete",
+                "--publish-doc", str(publish_doc),
             ])
         self.assertEqual(code, 0)
         self.assertIn("created", stdout.getvalue())
         self.assertTrue((self.templates / "MyApp" / "MyApp.zip").is_file())
+        self.assertTrue((self.templates / "MyApp" / "how-to-publish.md").is_file())
         meta = json.loads((self.templates / "MyApp" / "MyApp.json")
                           .read_text(encoding="utf-8"))
         self.assertEqual(meta["variant"], "Complete")
+
+    def test_commercial_template_needs_publish_doc(self) -> None:
+        data = json.loads(self.metadata.read_text(encoding="utf-8"))
+        data["name"] = "PaidApp"
+        data["monetization"] = "ads"
+        self.metadata.write_text(json.dumps(data), encoding="utf-8")
+        with self.assertRaisesRegex(tool.TemplateError, "--publish-doc"):
+            tool.create_template(self.templates, self.aia, self.metadata,
+                                 self.screenshot, self.thumbnail)
+        doc = self.base / "how-to-publish.md"
+        doc.write_text("## Store listing\n\nA test app.\n", encoding="utf-8")
+        with self.assertRaisesRegex(tool.TemplateError, "missing section"):
+            tool.create_template(self.templates, self.aia, self.metadata,
+                                 self.screenshot, self.thumbnail,
+                                 publish_doc=doc)
+        self.assertFalse((self.templates / "PaidApp").exists())
+        doc.write_text(
+            "## Store listing\n\nA test app.\n\n"
+            "## Privacy\n\nNo data leaves the app.\n\n"
+            "## Permissions\n\nNone.\n\n"
+            "## Ads and purchases\n\nBanner ad on the home screen.\n\n"
+            "## Test plan\n\nOpen the app and check the banner.\n",
+            encoding="utf-8")
+        out = tool.create_template(self.templates, self.aia, self.metadata,
+                                   self.screenshot, self.thumbnail,
+                                   publish_doc=doc)
+        self.assertTrue((out / "how-to-publish.md").is_file())
+        meta = json.loads((out / "PaidApp.json").read_text(encoding="utf-8"))
+        self.assertEqual(meta["monetization"], "ads")
 
     def test_existing_folder_is_not_changed(self) -> None:
         existing = self.templates / "MyApp"
