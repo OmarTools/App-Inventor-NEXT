@@ -674,6 +674,15 @@ Patch: `patches/0019-remove-expired-tls-roots.patch` (applies cleanly on top of 
 - [x] Checks run: `git apply --check` on patch 19 (pass). `javac` compiles both changed files with zero errors against `android-35/android.jar`, the jars in `lib/`, the runtime source path, and the build-generated `GitBuildId` stub. Date check on the PEM data in the source: the two removed certs end at `200530104838Z` (2020), ISRG X1 ends at `350604110438Z` (2035), MIT CA ends at `271220223929Z` (2027).
 - [ ] Not run: device or emulator TLS test against Let's Encrypt and App Inventor services. The MIT CA expires on 2027-12-20 and needs a replacement before then. `CloudDB` still trusts the same system store; no live check was made.
 
+### 58. Modernize the MediaStore HTTP client and default to HTTPS (done in local source tree; saved as a patch)
+Patch: `patches/0020-mediastore-https-urlconnection.patch` (applies cleanly on top of batch 19 with `git apply --check`).
+- [x] Default `ServiceURL` and the designer default now use `https://ai-mediaservice.appspot.com` (was `http://`).
+- [x] Removed the `@UsesLibraries("httpmime.jar")` annotation and the `httpmime.jar` copy step in `components/build.xml` (no other component used it).
+- [x] Removed the Apache `DefaultHttpClient`, `HttpPost`, and `MultipartEntityBuilder` imports. `PostMedia` now writes a `multipart/form-data` body directly to an `HttpURLConnection`, using a boundary, a guessed content type, and 8 KB streaming. `getUploadUrl` now checks the URL scheme (`http`/`https`), sets 30 s connect and 60 s read timeouts, and fails on non-2xx replies or an empty upload URL.
+- [x] `PostMedia` now calls `WebServiceError` for HTTP 4xx/5xx replies, a missing file, or a bad upload URL. It calls `MediaStored` only for 2xx replies. This is a behavior change from the old code, which sent any error body to `MediaStored`.
+- [x] Checks run: `git apply --check` on patch 20 (pass). `javac` compiles `MediaStore.java` with zero errors against `android-35/android.jar`, the jars in `lib/`, and the runtime sources. `components/build.xml` parses as XML.
+- [ ] Not run: the remote MediaStore service (`ai-mediaservice.appspot.com`) is still expected to return 503. I did not run an on-device upload test against a live or local test service.
+
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
 2. Section 2 correctness items (zip slip, ReceiveBuildServlet, BuildServer defaults, SAX hardening, RestServlet expiry, Security.java parsing).
