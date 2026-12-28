@@ -1,0 +1,380 @@
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_ca.properties b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_ca.properties
+index 4ed04f9..510c2f1 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_ca.properties
++++ b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_ca.properties
+@@ -4721,3 +4721,22 @@ TwitterDeprecated=ADVERTÈNCIA: La biblioteca que utilitza el component de Twitt
+ # Description: 
+ # Description: 
+ # Description: 
++browseTemplatesButton=Explora les plantilles
++templatesButton=Plantilles
++templateUseButton=Usa la plantilla
++templateSearchLabel=Cerca:
++templateSearchPlaceholder=Cerca plantilles
++templateCategoryLabel=Categoria:
++templateAllCategories=Totes les categories
++templateNoMatch=Cap plantilla coincideix amb la cerca.
++templateChooseFirst=Tria primer una plantilla.
++templateBuildHeading=Què crearàs
++templateComponentsUsed=Components usats:
++templateAppThemeLabel=Tema de l''aplicació:
++templateLicenseLabel=Llicència:
++templateMinutesBadge={0} min
++templateNeedsBadge=Necessita {0}
++templateDarkPreview=Vista fosca
++templateLightPreview=Vista clara
++templatePreviousScreen=Pantalla anterior
++templateNextScreen=Pantalla següent
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_hu.properties b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_hu.properties
+index 9d1669c..64a9cc2 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_hu.properties
++++ b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_hu.properties
+@@ -581,3 +581,22 @@ expectedLatLongPair = Hibás szélességi-hosszúsági fokokat adtál meg {0} é
+ NoticeTitle = Figyelem!
+ PackageNotice = Használd ezt az opciót ha olyan alkalmazást szeretnél készíteni amely Andoird 2.1-en (Eclair) is működik. Ebben az esetben nem tudod majd az alkalmazást a Play Store-ba publikálni.
+ Package26Notice = Használd ezt az opciót ha olyan alkalmazást szeretnél készíteni amely felrakható a Play Store-ba. Az elkészült alkalmazás futtatásához legalább Android 4.0-ás készülék szükséges.
++browseTemplatesButton = Sablonok böngészése
++templatesButton = Sablonok
++templateUseButton = Sablon használata
++templateSearchLabel = Keresés:
++templateSearchPlaceholder = Sablonok keresése
++templateCategoryLabel = Kategória:
++templateAllCategories = Minden kategória
++templateNoMatch = Nincs a keresésnek megfelelő sablon.
++templateChooseFirst = Előbb válassz egy sablont.
++templateBuildHeading = Ezt fogod elkészíteni
++templateComponentsUsed = Felhasznált komponensek:
++templateAppThemeLabel = Alkalmazás témája:
++templateLicenseLabel = Licenc:
++templateMinutesBadge = {0} perc
++templateNeedsBadge = {0} szükséges
++templateDarkPreview = Sötét előnézet
++templateLightPreview = Világos előnézet
++templatePreviousScreen = Előző képernyő
++templateNextScreen = Következő képernyő
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_hy.properties b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_hy.properties
+index 3653a29..715b995 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_hy.properties
++++ b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_hy.properties
+@@ -2822,3 +2822,22 @@ dismissButton=Չեղարկել
+ # Description: 
+ # Description: 
+ # Description: 
++browseTemplatesButton=Դիտել կաղապարները
++templatesButton=Կաղապարներ
++templateUseButton=Օգտագործել կաղապարը
++templateSearchLabel=Որոնում՝
++templateSearchPlaceholder=Որոնել կաղապարներ
++templateCategoryLabel=Կատեգորիա՝
++templateAllCategories=Բոլոր կատեգորիաները
++templateNoMatch=Որոնմանը համապատասխանող կաղապար չի գտնվել։
++templateChooseFirst=Նախ ընտրեք կաղապար։
++templateBuildHeading=Ինչ կստեղծեք
++templateComponentsUsed=Օգտագործված բաղադրիչները՝
++templateAppThemeLabel=Հավելվածի թեման՝
++templateLicenseLabel=Արտոնագիր՝
++templateMinutesBadge={0} րոպե
++templateNeedsBadge=Անհրաժեշտ է {0}
++templateDarkPreview=Մուգ նախադիտում
++templateLightPreview=Բաց նախադիտում
++templatePreviousScreen=Նախորդ էկրան
++templateNextScreen=Հաջորդ էկրան
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_it_IT.properties b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_it_IT.properties
+index 0773186..c21133f 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_it_IT.properties
++++ b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_it_IT.properties
+@@ -414,3 +414,22 @@ notProjectArchiveError = Il progetto selezionato non è valido!\nI file di proge
+ projectWasUpgraded = Questo progetto è stato creato con una versione precedente di App Inventor ed è stato aggiornato.\n{0}
+ reallyDeleteForm = Cancellando questo schermo rimuoverai anche tutti i componenti ed i blocchi ad esso associati\nL’operazione non sarà annullabile.\nSei sicuro di voler cancellare {0}?
+ upgradeDetailLoggerReplacedWithNotifier = Il componente Logger {0} è stato cambiato con un componente Notifiche.\n
++browseTemplatesButton = Sfoglia i template
++templatesButton = Template
++templateUseButton = Usa template
++templateSearchLabel = Cerca:
++templateSearchPlaceholder = Cerca template
++templateCategoryLabel = Categoria:
++templateAllCategories = Tutte le categorie
++templateNoMatch = Nessun template corrisponde alla ricerca.
++templateChooseFirst = Scegli prima un template.
++templateBuildHeading = Cosa creerai
++templateComponentsUsed = Componenti usati:
++templateAppThemeLabel = Tema dell’app:
++templateLicenseLabel = Licenza:
++templateMinutesBadge = {0} min
++templateNeedsBadge = Richiede {0}
++templateDarkPreview = Anteprima scura
++templateLightPreview = Anteprima chiara
++templatePreviousScreen = Schermata precedente
++templateNextScreen = Schermata successiva
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_ko_KR.properties b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_ko_KR.properties
+index ca1bd88..aefc387 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_ko_KR.properties
++++ b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_ko_KR.properties
+@@ -5309,4 +5309,22 @@ yellowColor = 노랑
+ 
+ # Description: Text for screen animation choice 'Zoom '
+ zoomScreenAnimation = 줌
+-
++browseTemplatesButton = 템플릿 둘러보기
++templatesButton = 템플릿
++templateUseButton = 템플릿 사용
++templateSearchLabel = 검색:
++templateSearchPlaceholder = 템플릿 검색
++templateCategoryLabel = 카테고리:
++templateAllCategories = 모든 카테고리
++templateNoMatch = 검색과 일치하는 템플릿이 없습니다.
++templateChooseFirst = 먼저 템플릿을 선택하세요.
++templateBuildHeading = 만들게 될 앱
++templateComponentsUsed = 사용된 컴포넌트:
++templateAppThemeLabel = 앱 테마:
++templateLicenseLabel = 라이선스:
++templateMinutesBadge = {0}분
++templateNeedsBadge = {0} 필요
++templateDarkPreview = 어두운 미리보기
++templateLightPreview = 밝은 미리보기
++templatePreviousScreen = 이전 화면
++templateNextScreen = 다음 화면
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_lt.properties b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_lt.properties
+index aaa817a..93fa91b 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_lt.properties
++++ b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_lt.properties
+@@ -688,3 +688,22 @@ ambientValues = aplinkos
+ colorValues = spalvota
+ angleValues = kampinė
+ rateValues = sparti
++browseTemplatesButton = Naršyti šablonus
++templatesButton = Šablonai
++templateUseButton = Naudoti šabloną
++templateSearchLabel = Ieškoti:
++templateSearchPlaceholder = Ieškoti šablonų
++templateCategoryLabel = Kategorija:
++templateAllCategories = Visos kategorijos
++templateNoMatch = Nė vienas šablonas neatitinka paieškos.
++templateChooseFirst = Pirmiausia pasirinkite šabloną.
++templateBuildHeading = Ką sukursite
++templateComponentsUsed = Naudojami komponentai:
++templateAppThemeLabel = Programėlės tema:
++templateLicenseLabel = Licencija:
++templateMinutesBadge = {0} min.
++templateNeedsBadge = Reikia {0}
++templateDarkPreview = Tamsi peržiūra
++templateLightPreview = Šviesi peržiūra
++templatePreviousScreen = Ankstesnis ekranas
++templateNextScreen = Kitas ekranas
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_nl.properties b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_nl.properties
+index 777bcdc..2d521cb 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_nl.properties
++++ b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_nl.properties
+@@ -568,3 +568,22 @@ componentDatabaseCorrupt=De component database in het project {0} is corrupt.
+ extensionDescriptorCorrupt=De uitbreiding beschrijving van {0} in het project {1} is corrupt.
+ invalidExtensionInProject=Het project {0} bevat een ongeldige uitbreiding. App Inventor zal proberen voort te zetten.
+ toggleTutorialButton=Handleiding Zichtbaar
++browseTemplatesButton=Sjablonen bekijken
++templatesButton=Sjablonen
++templateUseButton=Sjabloon gebruiken
++templateSearchLabel=Zoeken:
++templateSearchPlaceholder=Sjablonen zoeken
++templateCategoryLabel=Categorie:
++templateAllCategories=Alle categorieën
++templateNoMatch=Geen sjablonen gevonden.
++templateChooseFirst=Kies eerst een sjabloon.
++templateBuildHeading=Wat je gaat maken
++templateComponentsUsed=Gebruikte componenten:
++templateAppThemeLabel=App-thema:
++templateLicenseLabel=Licentie:
++templateMinutesBadge={0} min
++templateNeedsBadge=Vereist {0}
++templateDarkPreview=Donkere voorvertoning
++templateLightPreview=Lichte voorvertoning
++templatePreviousScreen=Vorig scherm
++templateNextScreen=Volgend scherm
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_pl.properties b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_pl.properties
+index 59d1ea4..227a18e 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_pl.properties
++++ b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_pl.properties
+@@ -5373,4 +5373,22 @@ yellowColor = Żółty
+ 
+ # Description: Text for screen animation choice 'Zoom '
+ zoomScreenAnimation = Powiększenie
+-
++browseTemplatesButton = Przeglądaj szablony
++templatesButton = Szablony
++templateUseButton = Użyj szablonu
++templateSearchLabel = Szukaj:
++templateSearchPlaceholder = Szukaj szablonów
++templateCategoryLabel = Kategoria:
++templateAllCategories = Wszystkie kategorie
++templateNoMatch = Brak szablonów pasujących do wyszukiwania.
++templateChooseFirst = Najpierw wybierz szablon.
++templateBuildHeading = Co utworzysz
++templateComponentsUsed = Użyte komponenty:
++templateAppThemeLabel = Motyw aplikacji:
++templateLicenseLabel = Licencja:
++templateMinutesBadge = {0} min
++templateNeedsBadge = Wymaga {0}
++templateDarkPreview = Ciemny podgląd
++templateLightPreview = Jasny podgląd
++templatePreviousScreen = Poprzedni ekran
++templateNextScreen = Następny ekran
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_pt.properties b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_pt.properties
+index 26b0e12..d1cd4e8 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_pt.properties
++++ b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_pt.properties
+@@ -532,3 +532,22 @@ useDefault = Use Default
+ useFrontDeprecated = The useFront property has been removed from your Camera Component
+ warningDialogTitle = Warning!
+ whitespaceProjectNameError = Project names cannot contain spaces
++browseTemplatesButton = Explorar modelos
++templatesButton = Modelos
++templateUseButton = Usar modelo
++templateSearchLabel = Pesquisar:
++templateSearchPlaceholder = Pesquisar modelos
++templateCategoryLabel = Categoria:
++templateAllCategories = Todas as categorias
++templateNoMatch = Nenhum modelo corresponde à pesquisa.
++templateChooseFirst = Escolha primeiro um modelo.
++templateBuildHeading = O que vai criar
++templateComponentsUsed = Componentes usados:
++templateAppThemeLabel = Tema da app:
++templateLicenseLabel = Licença:
++templateMinutesBadge = {0} min
++templateNeedsBadge = Precisa de {0}
++templateDarkPreview = Pré-visualização escura
++templateLightPreview = Pré-visualização clara
++templatePreviousScreen = Ecrã anterior
++templateNextScreen = Ecrã seguinte
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_ru.properties b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_ru.properties
+index 5a6cc38..2cc23ac 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_ru.properties
++++ b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_ru.properties
+@@ -430,3 +430,22 @@ yailGenerationError = Ошибка генерации Yail для экрана {
+ yellowColor = Жёлтый
+ yourAppMessage = Ваше приложение
+ zoomScreenAnimation = Увеличение
++browseTemplatesButton = Просмотр шаблонов
++templatesButton = Шаблоны
++templateUseButton = Использовать шаблон
++templateSearchLabel = Поиск:
++templateSearchPlaceholder = Поиск шаблонов
++templateCategoryLabel = Категория:
++templateAllCategories = Все категории
++templateNoMatch = Нет шаблонов, соответствующих запросу.
++templateChooseFirst = Сначала выберите шаблон.
++templateBuildHeading = Что вы создадите
++templateComponentsUsed = Используемые компоненты:
++templateAppThemeLabel = Тема приложения:
++templateLicenseLabel = Лицензия:
++templateMinutesBadge = {0} мин
++templateNeedsBadge = Требуется {0}
++templateDarkPreview = Тёмный просмотр
++templateLightPreview = Светлый просмотр
++templatePreviousScreen = Предыдущий экран
++templateNextScreen = Следующий экран
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_sv.properties b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_sv.properties
+index bebed9b..e751e56 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_sv.properties
++++ b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_sv.properties
+@@ -461,3 +461,22 @@ symbolX = X
+ userProfileBoxCaption = Användarprofil
+ widthPropertyCaption = Bredd
+ wrongNumberProjectsSelected = Ett projekt måste väljas.
++browseTemplatesButton = Bläddra bland mallar
++templatesButton = Mallar
++templateUseButton = Använd mall
++templateSearchLabel = Sök:
++templateSearchPlaceholder = Sök mallar
++templateCategoryLabel = Kategori:
++templateAllCategories = Alla kategorier
++templateNoMatch = Inga mallar matchar sökningen.
++templateChooseFirst = Välj en mall först.
++templateBuildHeading = Det här skapar du
++templateComponentsUsed = Komponenter som används:
++templateAppThemeLabel = Apptema:
++templateLicenseLabel = Licens:
++templateMinutesBadge = {0} min
++templateNeedsBadge = Kräver {0}
++templateDarkPreview = Mörk förhandsvisning
++templateLightPreview = Ljus förhandsvisning
++templatePreviousScreen = Föregående skärm
++templateNextScreen = Nästa skärm
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_tr.properties b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_tr.properties
+index 9bc24dd..a18b61c 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_tr.properties
++++ b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_tr.properties
+@@ -4364,3 +4364,22 @@ barcodeWarning2=<b>Uygulamayı indirmek için tuşa tıklayın, bir indirme bağ
+ # Description: 
+ # Description: 
+ # Description: 
++browseTemplatesButton=Şablonlara göz at
++templatesButton=Şablonlar
++templateUseButton=Şablonu kullan
++templateSearchLabel=Ara:
++templateSearchPlaceholder=Şablon ara
++templateCategoryLabel=Kategori:
++templateAllCategories=Tüm kategoriler
++templateNoMatch=Aramanızla eşleşen şablon yok.
++templateChooseFirst=Önce bir şablon seçin.
++templateBuildHeading=Ne oluşturacaksınız
++templateComponentsUsed=Kullanılan bileşenler:
++templateAppThemeLabel=Uygulama teması:
++templateLicenseLabel=Lisans:
++templateMinutesBadge={0} dk
++templateNeedsBadge={0} gerekli
++templateDarkPreview=Koyu önizleme
++templateLightPreview=Açık önizleme
++templatePreviousScreen=Önceki ekran
++templateNextScreen=Sonraki ekran
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_uk.properties b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_uk.properties
+index 3ded240..e2e8f49 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_uk.properties
++++ b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_uk.properties
+@@ -4521,3 +4521,22 @@ HasExtensionError=Проекти з розширеннями не можна п
+ # Description: 
+ # Description: 
+ # Description: 
++browseTemplatesButton=Переглянути шаблони
++templatesButton=Шаблони
++templateUseButton=Використати шаблон
++templateSearchLabel=Пошук:
++templateSearchPlaceholder=Пошук шаблонів
++templateCategoryLabel=Категорія:
++templateAllCategories=Усі категорії
++templateNoMatch=Немає шаблонів, що відповідають пошуку.
++templateChooseFirst=Спочатку виберіть шаблон.
++templateBuildHeading=Що ви створите
++templateComponentsUsed=Використані компоненти:
++templateAppThemeLabel=Тема застосунку:
++templateLicenseLabel=Ліцензія:
++templateMinutesBadge={0} хв
++templateNeedsBadge=Потрібно {0}
++templateDarkPreview=Темний перегляд
++templateLightPreview=Світлий перегляд
++templatePreviousScreen=Попередній екран
++templateNextScreen=Наступний екран
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_zh_TW.properties b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_zh_TW.properties
+index d4fb302..492db01 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_zh_TW.properties
++++ b/appinventor/appengine/src/com/google/appinventor/client/OdeMessages_zh_TW.properties
+@@ -3383,3 +3383,22 @@ userAdminMenuItem=使用者 管理員
+ # Description: 
+ # Description: 
+ # Description: 
++browseTemplatesButton=瀏覽樣板
++templatesButton=樣板
++templateUseButton=使用樣板
++templateSearchLabel=搜尋：
++templateSearchPlaceholder=搜尋樣板
++templateCategoryLabel=分類：
++templateAllCategories=全部分類
++templateNoMatch=沒有符合搜尋的樣板。
++templateChooseFirst=請先選擇一個樣板。
++templateBuildHeading=你將建立的內容
++templateComponentsUsed=使用的元件：
++templateAppThemeLabel=應用程式主題：
++templateLicenseLabel=授權：
++templateMinutesBadge={0} 分鐘
++templateNeedsBadge=需要 {0}
++templateDarkPreview=深色預覽
++templateLightPreview=淺色預覽
++templatePreviousScreen=上一畫面
++templateNextScreen=下一畫面
