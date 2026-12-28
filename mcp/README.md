@@ -84,6 +84,43 @@ Safety rules:
   template, project, target, ok, error, file count).
 - The result includes the same checks as `validate_project_dir`.
 
+## Build tool (off by default)
+
+`build_from_zip` sends one project zip to a running App Inventor build server
+and saves the result zip in the output folder. It needs write mode and a build
+server URL:
+
+```bash
+python mcp/appinventor_mcp.py --root "C:/path/to/appinventor" \
+  --allow-write --output-dir "C:/Users/me/AppInventorBuilds" \
+  --buildserver-url "http://127.0.0.1:9980"
+```
+
+Set `APP_INVENTOR_BUILDSERVER_URL` and `APP_INVENTOR_BUILDSERVER_PASSWORD`
+instead of the flags to keep the password out of the process list.
+
+| Tool | Input | Use |
+|---|---|---|
+| `build_from_zip` | `path`, optional `name` | Send a project zip to the build server and save the result zip. Never overwrites. |
+
+Notes and safety rules:
+
+- The build server must start with `--debug`. The tool calls
+  `/buildserver/build-all-from-zip`, and that endpoint is available only in debug
+  mode. The zip must use the App Inventor source zip format (the format from the
+  Download Source command).
+- The URL must use `https`. Plain `http` is allowed only for `localhost`,
+  `127.0.0.1`, and `::1`.
+- If a password is set, the tool sends it in the `Authorization: Password ...`
+  header. The password is never written to the result or the audit log.
+- Uploads are capped at 100 MB. Build results are capped at 200 MB and must be
+  a zip file. Saved files go directly in the output folder as
+  `<name>-build.zip`, then `<name>-build-1.zip`, and so on.
+- Each call appends one JSON line to `<output-dir>/.mcp-audit.log` (tool, name,
+  server, source, target, bytes, sha256, ok, error).
+- Tool calls use the build server directly. The result zip holds the build log
+  files and the APK, or the build errors.
+
 ## Resources
 
 MCP clients that support resources can list and read these URIs:

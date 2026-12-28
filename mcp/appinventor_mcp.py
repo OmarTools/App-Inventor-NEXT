@@ -10,17 +10,21 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import hashlib
 import json
 import os
 import re
 import shutil
 import sys
+import urllib.error
 import urllib.parse
+import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
+from dataclasses import dataclass
 from pathlib import Path
 
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "app-inventor-next"
 RUNTIME_REL = Path("components/src/com/google/appinventor/components/runtime")
@@ -34,10 +38,42 @@ TEMPLATE_FIELDS = ("name", "subtitle", "description", "screenshot", "thumbnail")
 SKIP_DIRS = {".git", "node_modules", "build", "dist", ".gradle", "__pycache__"}
 RESOURCE_PREFIX = "appinventor://"
 RESOURCE_URI_RE = re.compile(r"^appinventor://(components|templates|docs)/(.+)$")
+MAX_BUILD_ZIP_BYTES = 100 * 1024 * 1024
+MAX_BUILD_RESULT_BYTES = 200 * 1024 * 1024
+BUILD_LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 
 class ToolError(Exception):
     """An error that is reported to the MCP client as a tool failure."""
+
+
+@dataclass(frozen=True)
+class BuildServerConfig:
+    """Connection settings for an opt-in build server tool."""
+
+    url: str
+    password: str = ""
+    timeout: int = 300
+
+
+def _normalize_buildserver_url(url: str) -> str:
+    """Check a build server URL and return the /buildserver base URL."""
+    raw = (url or "").strip()
+    if not raw:
+        raise ToolError("Build server URL is empty.")
+    parsed = urllib.parse.urlparse(raw)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ToolError("Build server URL must start with http:// or https:// and include a host name.")
+    if parsed.username or parsed.password:
+        raise ToolError("Build server URL must not contain a user name or password. Use --buildserver-password or APP_INVENTOR_BUILDSERVER_PASSWORD.")
+    if parsed.query or parsed.fragment:
+        raise ToolError("Build server URL must not contain a query or fragment.")
+    if parsed.scheme == "http" and parsed.hostname.lower() not in BUILD_LOCAL_HOSTS:
+        raise ToolError("Build server URL must use https. Plain http is allowed only for localhost, 127.0.0.1, or ::1.")
+    path = parsed.path.rstrip("/")
+    if not path.endswith("/buildserver"):
+        path += "/buildserver"
+    return f"{parsed.scheme}://{parsed.netloc}{path}"
 
 
 def find_root(explicit: str | None = None) -> Path | None:
@@ -931,14 +967,40 @@ WRITE_TOOLS = [
     },
 ]
 
+BUILD_TOOLS = [
+    {
+        "name": "build_from_zip",
+        "description": "Send a project zip to a running App Inventor build server (started with --debug) "
+                       "and save the returned build result zip inside the output folder. Needs write mode "
+                       "and a build server URL. Never overwrites.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Path to the project zip file (App Inventor source zip format)."},
+                "name": {
+                    "type": "string",
+                    "description": "Build name: letters, digits, underscore; starts with a letter; max 48 chars. Default mcpBuild.",
+                },
+            },
+            "required": ["path"],
+        },
+    },
+]
+
 PROJECT_NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,47}$")
 AUDIT_LOG_NAME = ".mcp-audit.log"
 MAX_TEMPLATE_ENTRIES = 2000
 
 
-def available_tools(write_root: Path | None) -> list[dict]:
+def available_tools(write_root: Path | None,
+                    build_config: BuildServerConfig | None = None) -> list[dict]:
     """Return the tool list. Write tools appear only when write mode is on."""
-    return TOOLS + WRITE_TOOLS if write_root is not None else list(TOOLS)
+    tools = list(TOOLS)
+    if write_root is not None:
+        tools += WRITE_TOOLS
+        if build_config is not None:
+            tools += BUILD_TOOLS
+    return tools
 
 
 def _append_audit(write_root: Path, entry: dict) -> None:
@@ -1059,9 +1121,129 @@ def create_project_from_template(root: Path | None, write_root: Path | None,
         _append_audit(write_root, audit)
 
 
+def build_from_zip(write_root: Path | None, build_config: BuildServerConfig | None,
+                   path_arg: str, name: str = "mcpBuild") -> dict:
+    """Send a project zip to the build server and save the result zip in the output folder."""
+    if build_config is None:
+        raise ToolError("Build tool is disabled. Start the server with --buildserver-url or set APP_INVENTOR_BUILDSERVER_URL.")
+    if write_root is None:
+        raise ToolError("Build tool needs write mode. Start the server with --allow-write --output-dir <folder>.")
+    write_root = write_root.resolve()
+    name = (name or "mcpBuild").strip() or "mcpBuild"
+    audit: dict = {"tool": "build_from_zip", "name": name, "server": build_config.url, "ok": False}
+    target: Path | None = None
+    try:
+        if not PROJECT_NAME_RE.fullmatch(name):
+            raise ToolError(
+                "Build name must start with a letter, use only letters, digits, and underscore, and be 1 to 48 chars."
+            )
+        if not path_arg:
+            raise ToolError("Project zip path is required.")
+        zip_path = Path(str(path_arg)).expanduser()
+        if not zip_path.is_file():
+            raise ToolError(f"Project zip not found: {path_arg}")
+        if not zipfile.is_zipfile(zip_path):
+            raise ToolError(f"Project file is not a zip archive: {path_arg}")
+        size = zip_path.stat().st_size
+        if size <= 0:
+            raise ToolError("Project zip is empty.")
+        if size > MAX_BUILD_ZIP_BYTES:
+            raise ToolError("Project zip is larger than the 100 MB limit.")
+        audit["source"] = str(zip_path.resolve())
+        audit["source_bytes"] = size
+        data = zip_path.read_bytes()
+
+        query = urllib.parse.urlencode({"uname": name, "ext": "apk"})
+        url = build_config.url + "/build-all-from-zip?" + query
+        headers = {
+            "Content-Type": "application/zip",
+            "Accept": "application/zip",
+            "User-Agent": "app-inventor-next-mcp/" + VERSION,
+        }
+        if build_config.password:
+            headers["Authorization"] = "Password " + build_config.password
+        request = urllib.request.Request(url, data=data, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(request, timeout=build_config.timeout) as response:
+                status = getattr(response, "status", 200)
+                content_type = response.headers.get("Content-Type", "")
+                body = response.read(MAX_BUILD_RESULT_BYTES + 1)
+        except urllib.error.HTTPError as exc:
+            detail = exc.read(4096).decode("utf-8", "replace").strip()
+            raise ToolError(f"Build server returned HTTP {exc.code}: {detail or exc.reason}") from exc
+        except urllib.error.URLError as exc:
+            raise ToolError(f"Cannot reach build server at {build_config.url}: {exc.reason}") from exc
+        except TimeoutError as exc:
+            raise ToolError(f"Build server did not answer within {build_config.timeout} seconds.") from exc
+        if status < 200 or status >= 300:
+            raise ToolError(f"Build server returned HTTP {status}.")
+        if not body:
+            raise ToolError("Build server returned an empty reply.")
+        if len(body) > MAX_BUILD_RESULT_BYTES:
+            raise ToolError("Build result is larger than the 200 MB limit.")
+        if not body.startswith(b"PK\x03\x04"):
+            preview = body[:200].decode("utf-8", "replace").strip()
+            raise ToolError("Build server did not return a zip file: " + (preview or content_type or "unknown reply"))
+
+        sink = None
+        for index in range(1000):
+            suffix = "" if index == 0 else f"-{index}"
+            candidate = (write_root / f"{name}-build{suffix}.zip").resolve()
+            if candidate.parent != write_root:
+                raise ToolError("Build result path must be directly inside the output folder.")
+            try:
+                sink = candidate.open("xb")
+                target = candidate
+                break
+            except FileExistsError:
+                continue
+        if target is None or sink is None:
+            raise ToolError("Too many build result files with this name.")
+        try:
+            with sink:
+                sink.write(body)
+        except OSError:
+            try:
+                target.unlink()
+            except OSError:
+                pass
+            raise
+
+        digest = hashlib.sha256(body).hexdigest()
+        audit["ok"] = True
+        audit["target"] = str(target)
+        audit["result_bytes"] = len(body)
+        audit["sha256"] = digest
+        audit["content_type"] = content_type
+        return {
+            "saved": True,
+            "name": name,
+            "server": build_config.url,
+            "path": str(target),
+            "bytes": len(body),
+            "sha256": digest,
+            "http_status": status,
+            "content_type": content_type,
+        }
+    except ToolError as exc:
+        audit["error"] = str(exc)
+        raise
+    except Exception as exc:
+        audit["error"] = str(exc)
+        raise ToolError(f"Build request failed: {exc}") from exc
+    finally:
+        if "target" not in audit and target is not None:
+            audit["target"] = str(target)
+        _append_audit(write_root, audit)
+
+
 def call_tool(root: Path | None, name: str, arguments: dict,
-              write_root: Path | None = None) -> dict:
+              write_root: Path | None = None,
+              build_config: BuildServerConfig | None = None) -> dict:
     args = arguments or {}
+    if name == "build_from_zip":
+        return build_from_zip(write_root, build_config, args.get("path", ""),
+                              args.get("name", "mcpBuild"))
     if name == "create_project_from_template":
         if write_root is None:
             raise ToolError("Write tools are disabled. Start the server with --allow-write --output-dir <folder>.")
@@ -1089,7 +1271,8 @@ def call_tool(root: Path | None, name: str, arguments: dict,
 
 
 def handle_message(root: Path | None, message: dict,
-                   write_root: Path | None = None) -> dict | None:
+                   write_root: Path | None = None,
+                   build_config: BuildServerConfig | None = None) -> dict | None:
     """Handle one JSON-RPC message. Return a response, or None for notifications."""
     method = message.get("method")
     msg_id = message.get("id")
@@ -1099,6 +1282,8 @@ def handle_message(root: Path | None, message: dict,
         instructions = "Read-only tools and resources for App Inventor-NEXT components, blocks, extensions, templates, docs, .aia files, and project folders."
         if write_root is not None:
             instructions += " Write mode is on: create_project_from_template writes only inside the output folder and logs each call."
+            if build_config is not None:
+                instructions += " build_from_zip sends a project zip to " + build_config.url + " and saves the build result inside the output folder."
         result = {
             "protocolVersion": PROTOCOL_VERSION,
             "capabilities": {
@@ -1111,7 +1296,7 @@ def handle_message(root: Path | None, message: dict,
     elif method == "ping":
         result = {}
     elif method == "tools/list":
-        result = {"tools": available_tools(write_root)}
+        result = {"tools": available_tools(write_root, build_config)}
     elif method == "resources/list":
         result = list_resources(root)
     elif method == "resources/templates/list":
@@ -1129,7 +1314,7 @@ def handle_message(root: Path | None, message: dict,
         tool_name = params.get("name", "")
         arguments = params.get("arguments") or {}
         try:
-            output = call_tool(root, tool_name, arguments, write_root)
+            output = call_tool(root, tool_name, arguments, write_root, build_config)
             result = {
                 "content": [{"type": "text", "text": json.dumps(output, indent=2)}],
                 "isError": False,
@@ -1148,7 +1333,8 @@ def handle_message(root: Path | None, message: dict,
     return {"jsonrpc": "2.0", "id": msg_id, "result": result}
 
 
-def serve(root: Path | None, write_root: Path | None = None) -> None:
+def serve(root: Path | None, write_root: Path | None = None,
+          build_config: BuildServerConfig | None = None) -> None:
     for raw_line in sys.stdin:
         line = raw_line.strip()
         if not line:
@@ -1163,7 +1349,7 @@ def serve(root: Path | None, write_root: Path | None = None) -> None:
             continue
         if not isinstance(message, dict):
             continue
-        response = handle_message(root, message, write_root)
+        response = handle_message(root, message, write_root, build_config)
         if response is not None:
             sys.stdout.write(json.dumps(response) + "\n")
             sys.stdout.flush()
@@ -1179,6 +1365,11 @@ def main(argv: list[str] | None = None) -> int:
                         help="Enable write tools. Needs --output-dir. Off by default.")
     parser.add_argument("--output-dir",
                         help="Only folder where write tools may create files. Needs --allow-write.")
+    parser.add_argument("--buildserver-url",
+                        help="URL of a running build server, for build_from_zip. "
+                             "Or set APP_INVENTOR_BUILDSERVER_URL.")
+    parser.add_argument("--buildserver-password",
+                        help="Build server password. Prefer APP_INVENTOR_BUILDSERVER_PASSWORD to keep it out of the process list.")
     args = parser.parse_args(argv)
     if args.version:
         print(VERSION)
@@ -1206,7 +1397,20 @@ def main(argv: list[str] | None = None) -> int:
         if not write_root.is_dir():
             print(f"Output folder not found: {write_root}", file=sys.stderr)
             return 2
-    serve(root, write_root)
+    build_url = args.buildserver_url or os.environ.get("APP_INVENTOR_BUILDSERVER_URL", "")
+    build_password = args.buildserver_password or os.environ.get("APP_INVENTOR_BUILDSERVER_PASSWORD", "")
+    build_config: BuildServerConfig | None = None
+    if build_url:
+        try:
+            normalized_url = _normalize_buildserver_url(build_url)
+        except ToolError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
+        build_config = BuildServerConfig(url=normalized_url, password=build_password or "")
+    elif build_password:
+        print("Build server password needs --buildserver-url or APP_INVENTOR_BUILDSERVER_URL.", file=sys.stderr)
+        return 2
+    serve(root, write_root, build_config)
     return 0
 
 

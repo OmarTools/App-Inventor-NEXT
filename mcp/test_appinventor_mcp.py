@@ -3,12 +3,17 @@
 
 from __future__ import annotations
 
+import hashlib
+import http.server
+import io
 import json
 import os
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
+import urllib.parse
 import zipfile
 from pathlib import Path
 
@@ -58,6 +63,27 @@ def write_aia(path: Path, extra_entries: dict[str, str] | None = None) -> None:
         archive.writestr("assets/hello.txt", "hi")
         for name, data in (extra_entries or {}).items():
             archive.writestr(name, data)
+
+
+class MockBuildHandler(http.server.BaseHTTPRequestHandler):
+    def do_POST(self) -> None:
+        length = int(self.headers.get("Content-Length", "0"))
+        body = self.rfile.read(length)
+        self.server.requests.append({
+            "path": self.path,
+            "authorization": self.headers.get("Authorization"),
+            "content_type": self.headers.get("Content-Type"),
+            "body": body,
+        })
+        payload = self.server.payload
+        self.send_response(self.server.code)
+        self.send_header("Content-Type", self.server.content_type)
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def log_message(self, format: str, *args) -> None:
+        pass
 
 
 class McpServerTests(unittest.TestCase):
@@ -377,6 +403,112 @@ class McpServerTests(unittest.TestCase):
                 json_entry = json.loads(line)
                 self.assertFalse(json_entry["ok"])
                 self.assertTrue(json_entry.get("error"))
+
+    def _start_mock_build_server(self, code: int = 200, payload: bytes = b"",
+                                 content_type: str = "application/zip"):
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), MockBuildHandler)
+        server.code = code
+        server.payload = payload
+        server.content_type = content_type
+        server.requests = []
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(thread.join, 5)
+        self.addCleanup(server.shutdown)
+        return server
+
+    def test_build_from_zip_with_mock_server(self) -> None:
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as archive:
+            archive.writestr("youngandroidproject/project.properties",
+                             "main=appinventor.ai_test.Screen1\n")
+            archive.writestr("build/result.apk", b"fake apk")
+        result_payload = buf.getvalue()
+        server = self._start_mock_build_server(payload=result_payload)
+        port = server.server_address[1]
+        base = mcp._normalize_buildserver_url(f"http://127.0.0.1:{port}")
+        self.assertEqual(base, f"http://127.0.0.1:{port}/buildserver")
+        config = mcp.BuildServerConfig(url=base, password="s3cret", timeout=10)
+        with tempfile.TemporaryDirectory() as tmp:
+            write_root = Path(tmp) / "out"
+            write_root.mkdir()
+            self.assertNotIn("build_from_zip", [t["name"] for t in mcp.available_tools(write_root)])
+            self.assertIn("build_from_zip", [t["name"] for t in mcp.available_tools(write_root, config)])
+            listed = mcp.handle_message(
+                self.root, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+                write_root, config)
+            self.assertIn("build_from_zip", [t["name"] for t in listed["result"]["tools"]])
+            init = mcp.handle_message(
+                self.root, {"jsonrpc": "2.0", "id": 2, "method": "initialize"},
+                write_root, config)
+            self.assertIn("build_from_zip", init["result"]["instructions"])
+            result = mcp.build_from_zip(write_root, config, str(self.aia), "DemoBuild")
+            self.assertTrue(result["saved"])
+            self.assertEqual(result["name"], "DemoBuild")
+            self.assertEqual(result["bytes"], len(result_payload))
+            self.assertEqual(result["sha256"], hashlib.sha256(result_payload).hexdigest())
+            saved = Path(result["path"])
+            self.assertEqual(saved.parent, write_root.resolve())
+            self.assertEqual(saved.name, "DemoBuild-build.zip")
+            self.assertEqual(saved.read_bytes(), result_payload)
+            self.assertEqual(len(server.requests), 1)
+            request = server.requests[0]
+            parsed = urllib.parse.urlparse(request["path"])
+            self.assertEqual(parsed.path, "/buildserver/build-all-from-zip")
+            query = urllib.parse.parse_qs(parsed.query)
+            self.assertEqual(query, {"uname": ["DemoBuild"], "ext": ["apk"]})
+            self.assertEqual(request["authorization"], "Password s3cret")
+            self.assertEqual(request["content_type"], "application/zip")
+            self.assertEqual(request["body"], self.aia.read_bytes())
+            second = mcp.build_from_zip(write_root, config, str(self.aia), "DemoBuild")
+            self.assertEqual(Path(second["path"]).name, "DemoBuild-build-1.zip")
+            self.assertEqual(saved.read_bytes(), result_payload)
+            audit_text = (write_root / ".mcp-audit.log").read_text(encoding="utf-8")
+            self.assertNotIn("s3cret", audit_text)
+            entries = [json.loads(line) for line in audit_text.strip().splitlines()]
+            self.assertEqual(len(entries), 2)
+            self.assertTrue(all(e["tool"] == "build_from_zip" and e["ok"] for e in entries))
+            self.assertEqual(entries[0]["sha256"], result["sha256"])
+            with self.assertRaises(mcp.ToolError):
+                mcp.build_from_zip(write_root, None, str(self.aia))
+            with self.assertRaises(mcp.ToolError):
+                mcp.build_from_zip(write_root, config, str(write_root / "missing.zip"))
+            not_zip = write_root / "notzip.zip"
+            not_zip.write_text("hello", encoding="utf-8")
+            with self.assertRaises(mcp.ToolError):
+                mcp.build_from_zip(write_root, config, str(not_zip))
+            with self.assertRaises(mcp.ToolError):
+                mcp.build_from_zip(write_root, config, str(self.aia), "../evil")
+            self.assertFalse((write_root / "evil-build.zip").exists())
+            self.assertEqual(len(server.requests), 2)
+
+    def test_build_from_zip_server_errors_and_url_checks(self) -> None:
+        server = self._start_mock_build_server(code=403, payload=b"Not Authorized\n",
+                                              content_type="text/plain")
+        port = server.server_address[1]
+        config = mcp.BuildServerConfig(
+            url=mcp._normalize_buildserver_url(f"http://127.0.0.1:{port}"),
+            password="wrong", timeout=10)
+        with tempfile.TemporaryDirectory() as tmp:
+            write_root = Path(tmp) / "out"
+            write_root.mkdir()
+            with self.assertRaises(mcp.ToolError) as ctx:
+                mcp.build_from_zip(write_root, config, str(self.aia), "Denied")
+            self.assertIn("403", str(ctx.exception))
+            self.assertIn("Not Authorized", str(ctx.exception))
+            self.assertFalse(list(write_root.glob("*-build*.zip")))
+            entry = json.loads((write_root / ".mcp-audit.log").read_text(encoding="utf-8").strip())
+            self.assertFalse(entry["ok"])
+            self.assertIn("403", entry["error"])
+        self.assertEqual(mcp._normalize_buildserver_url("https://build.example.com/"),
+                         "https://build.example.com/buildserver")
+        self.assertEqual(mcp._normalize_buildserver_url("https://build.example.com/buildserver/"),
+                         "https://build.example.com/buildserver")
+        for bad in ("", "ftp://host", "http://example.com", "https://user:pw@example.com",
+                    "https://example.com/buildserver?x=1", "http://"):
+            with self.assertRaises(mcp.ToolError, msg=bad):
+                mcp._normalize_buildserver_url(bad)
 
     def test_stdio_write_mode(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

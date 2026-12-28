@@ -453,7 +453,7 @@ All items come from reading source and listing bundled jars. No build or test wa
 - [x] P2 MCP tools done: docs search over `docs/markdown` (v0.2), `list_extensions`, and project directory check (v0.3).
 - [x] P2 MCP tool done: template-based project creation with opt-in write mode (v0.5, see section 48).
 - [x] Safety for write tools done for the one write tool: opt-in flag, path sandbox inside one output folder, no secrets in output, audit log.
-- [ ] P2 MCP tools still open: build submission through the buildserver API (needs a running build server and auth setup).
+- [x] P2 MCP tool done: `build_from_zip` (v0.6, section 60). Opt-in with write mode and `--buildserver-url` (or `APP_INVENTOR_BUILDSERVER_URL`); calls `/buildserver/build-all-from-zip` on a build server that runs with `--debug`.
 
 ### 32. License and trademark check
 - [x] Root `LICENSE` is Apache License 2.0. It allows modification, redistribution, and commercial use. We must keep the license and copyright notices, add a NOTICE, mark changed files, and keep third-party licenses. See `docs/LICENSE-REVIEW.md`.
@@ -689,6 +689,15 @@ Patch: `patches/0021-remove-dead-service-and-java-doc.patch` (applies cleanly on
 - [x] Changed the source `README.md` line from "tested and known to work with Java 11 and 17" to "tested and known to work with Java 17". This agrees with `AGENTS.md` and `.github/workflows/ant.yml`, which both use Java 17.
 - [x] Checks run: `git apply --check` on patch 21 (pass). Read back the `README.md` line (correct).
 - [ ] Not run: a full `ant` build. It is still not possible on this machine (no `ant`, local Java is 21).
+
+### 60. MCP build submission tool (done in the fork repo)
+- [x] Added MCP tool `build_from_zip` (version 0.6.0). It appears only when write mode is on (`--allow-write --output-dir`) AND a build server URL is set (`--buildserver-url` or `APP_INVENTOR_BUILDSERVER_URL`). Input: `path` to a project zip (App Inventor source zip format), optional `name` (default `mcpBuild`).
+- [x] Calls `POST <base>/buildserver/build-all-from-zip?uname=<name>&ext=apk` with body `application/zip`. Sends `Authorization: Password <value>` only when a password is set (`--buildserver-password` or `APP_INVENTOR_BUILDSERVER_PASSWORD`). The build server must run with `--debug`, because that endpoint is debug-only.
+- [x] URL rules: `https` required; plain `http` allowed only for `localhost`, `127.0.0.1`, and `::1`. Credentials in the URL, query strings, and fragments are rejected.
+- [x] Safety: zip file must exist, be a zip, and be at most 100 MB. Result must be at most 200 MB and start with the zip signature. Saved directly in the output folder as `<name>-build.zip`, `<name>-build-1.zip`, ... with exclusive create (never overwrites). Each call logs a JSON line to `.mcp-audit.log` with tool, name, server, source, target, bytes, sha256, ok, error. The password is never logged or returned.
+- [x] README updated (`mcp/README.md`).
+- [x] Checks run: `python mcp/test_appinventor_mcp.py` with `APP_INVENTOR_ROOT` set: 16 tests pass. New tests use a local mock HTTP server on `127.0.0.1` to check the request path, query, header, body, saved zip, hash, audit log, 403 error handling, URL checks, and input checks. `--version` prints `0.6.0`.
+- [ ] Not run: a real build server build. No build server is running on this machine, and the source tree cannot be built here. Real `/buildserver/build-all-from-zip` behavior with a source zip or `.aia` file is not tested.
 
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
