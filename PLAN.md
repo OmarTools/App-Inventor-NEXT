@@ -1023,7 +1023,7 @@ Patch: `patches/0058-receive-build-nested-output-dir.patch` (applies cleanly wit
 - [x] Fixed `ReceiveBuildServlet` with `isSafeBuildDir`: it requires a safe path, the `build/` prefix, no extra slash, and a target name that matches `[A-Za-z0-9_-]{1,32}`. It still rejects `..`, backslashes, absolute paths, and extra path segments. Patch 58 saved and checked.
 - [x] Rebuilt with `ant -Dskip.ios=true noplay` (20s, BUILD SUCCESSFUL) and `ant package` (25s, BUILD SUCCESSFUL); replaced `appinventor.war` in the portable folder. Re-ran the APK build from the editor: progress 0 to 100 was received, `build/Android/LocalCheck.apk` and `build/Android/build.out` were saved, and the editor showed the download link. `GET /b/try1` returned HTTP 200 `application/vnd.android.package-archive`, 3.6 MB, 442 zip entries, `AndroidManifest.xml`, `classes.dex`, `classes2.dex`, and an APK Signing Block.
 - [x] Repackaged `AppInventor-NEXT-Local-Windows.zip` with the fixed WAR. Fresh extraction test: `AppInventor-NEXT.exe --check` exit 0; created keys and database, returned HTTP 200, stopped PostgreSQL cleanly.
-- [x] Published release `v0.1.1` with the fixed zip, launcher exe, MCP exe, and 58-patch bundle. `v0.1.0` has the build callback bug and is superseded.
+- [x] Published release `v0.1.1` at https://github.com/OmarTools/App-Inventor-NEXT/releases/tag/v0.1.1 with the fixed zip (425,937,730 bytes), launcher exe, MCP exe, and 58-patch bundle. GitHub reports all four assets uploaded. Added a note to the `v0.1.0` release that points to `v0.1.1`.
 - [ ] Not run: installing the APK on a device or emulator, iOS/Play/Emulator Ant targets, `BuildDocs`, or a second Windows PC.
 
 ## Suggested fix order
