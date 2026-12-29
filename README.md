@@ -1,62 +1,76 @@
-# App Inventor-NEXT
+<p align="center">
+  <img src="assets/banner.png" alt="App Inventor-NEXT banner" width="100%">
+</p>
 
-App Inventor-NEXT is a community fork of [MIT App Inventor](https://appinventor.mit.edu).
-It keeps the Apache License 2.0, the original copyright notices, and the upstream history.
-The fork aims to harden the server and apps, modernize the platform, and add tools for
-AI coding assistants through the Model Context Protocol (MCP).
+<p align="center">
+  <a href="https://github.com/OmarTools/App-Inventor-NEXT/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/OmarTools/App-Inventor-NEXT?style=for-the-badge&color=6366f1&labelColor=0b1026"></a>
+  <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/License-Apache_2.0-22d3ee?style=for-the-badge&labelColor=0b1026"></a>
+  <img alt="Platform: Windows x64" src="https://img.shields.io/badge/Platform-Windows_x64-22d3ee?style=for-the-badge&labelColor=0b1026">
+  <img alt="Templates: 13" src="https://img.shields.io/badge/Templates-13-8b5cf6?style=for-the-badge&labelColor=0b1026">
+  <img alt="MCP server 0.13.0" src="https://img.shields.io/badge/MCP-0.13.0-8b5cf6?style=for-the-badge&labelColor=0b1026">
+  <img alt="Patches: 60" src="https://img.shields.io/badge/Patches-60-ec4899?style=for-the-badge&labelColor=0b1026">
+</p>
 
-> **Not affiliated with MIT.** This fork is not authorized, sponsored, or endorsed by MIT
-> or the MIT App Inventor team. "MIT" and "MIT App Inventor" are trademarks of MIT.
-> "App Inventor-NEXT" is a working name. See [NOTICE](NOTICE) and
-> [docs/LICENSE-REVIEW.md](docs/LICENSE-REVIEW.md).
+<h1 align="center">Build apps with blocks. Run the editor on your PC.</h1>
 
-## Status
+<p align="center">
+  <b>App Inventor-NEXT</b> is a community fork of <a href="https://appinventor.mit.edu">MIT App Inventor</a>.<br>
+  It hardens the server, adds a portable Windows editor, improves the template gallery, and connects AI coding tools with an MCP server.
+</p>
 
-Early work. This repository holds:
+> [!IMPORTANT]
+> This fork is not affiliated with, authorized by, or endorsed by MIT or the MIT App Inventor team.
+> "MIT" and "MIT App Inventor" are trademarks of MIT. "App Inventor-NEXT" is a working name.
+> See [NOTICE](NOTICE), [docs/BRANDING.md](docs/BRANDING.md), and [docs/LICENSE-REVIEW.md](docs/LICENSE-REVIEW.md).
 
-- the audit and work plan ([PLAN.md](PLAN.md))
-- the license and trademark review ([docs/LICENSE-REVIEW.md](docs/LICENSE-REVIEW.md))
-- the branding notes ([docs/BRANDING.md](docs/BRANDING.md))
-- the first security and correctness patch for the upstream source
-- the new MCP server ([mcp/README.md](mcp/README.md))
+## Download the local editor
 
-The upstream source snapshot is about 759 MB, so it is not uploaded here yet.
-Apply the patches to a clean upstream checkout:
+<p>
+  <a href="https://github.com/OmarTools/App-Inventor-NEXT/releases/latest"><b>Get the latest Windows release</b></a>
+</p>
 
-```bash
-git clone https://github.com/mit-cml/appinventor-sources.git
-cd appinventor-sources
-git apply /path/to/App-Inventor-NEXT/patches/*.patch
-```
+The release includes:
 
-## What is in this repository
+| Download | Size | What it is |
+|---|---|---|
+| `AppInventor-NEXT-Local-Windows.zip` | 406 MB | Full local editor: Jetty, PostgreSQL, Java 21 runtime, buildserver, launcher, 13 templates |
+| `AppInventor-NEXT.exe` | 9.2 MB | Launcher only, for a portable folder that is already set up |
+| `AppInventorNEXT-MCP.exe` | 9.3 MB | One-file MCP server for AI coding tools |
+| `AppInventor-NEXT-v0.1.3-patches.zip` | 24 MB | All 60 patches for the upstream source tree |
 
-| Path | Purpose |
-|---|---|
-| `PLAN.md` | Findings from the audit, plus phases 8 and 9 (security, MCP, license, first fixes). |
-| `patches/` | Patches for the upstream App Inventor source tree. |
-| `mcp/` | Dependency-free MCP server, tests, and setup notes. |
-| `tools/` | Template authoring tool, MCP exe build script, tests, and the local full-editor launcher. |
-| `docs/` | License and trademark review, branding scope. |
-| `LICENSE` / `NOTICE` | Apache License 2.0 and fork attribution. |
+### Run it
+
+1. Unzip `AppInventor-NEXT-Local-Windows.zip`.
+2. Open the `AppInventor-NEXT-Local` folder.
+3. Double-click `AppInventor-NEXT.exe`.
+4. Wait for the first run. It creates fresh session keys and a PostgreSQL database.
+5. The browser opens `http://localhost:8888`. Click **Continue Without An Account**.
+
+Keep the console window open. Press `Ctrl+C` to stop the server.
+`AppInventor-NEXT.exe --check` starts the server, checks HTTP, and stops it.
+
+> [!NOTE]
+> The local editor uses ports `8888` (editor), `9990` (buildserver), and `5432` (PostgreSQL).
+> It is for local use only. Do not expose it to the internet.
+> To reset all local accounts and projects, stop the server and delete `pgdata/`.
+
+## What is inside
+
+- **Designer and Blocks editor** — the full App Inventor GWT client, loaded from a local server.
+- **Android builds** — build an APK from the Build menu. The editor receives progress and the signed APK.
+- **13 built-in templates** — with categories, search, badges, previews, Starter/Complete labels on every template, and working **Use template**.
+- **Starter and Complete pairs** — HelloPurr / HelloPurrStarter and HelloCodi / HelloCodiComplete.
+- **Hardened server and buildserver** — 60 patches for URL fetching, uploads, cookies, build callbacks, dependencies, logging, and more.
+- **MCP server** — gives AI coding tools grounded facts about components, blocks, docs, templates, and `.aia` files.
 
 ## MCP server
 
-The MCP server gives AI coding tools read-only access to App Inventor facts:
-
-- components, categories, descriptions, and inherited methods
-- Blockly block ids and message strings
-- built-in templates and their validation checks
-- `.aia` project files and properties
-
-Run it with Python 3.10 or newer:
+The MCP server uses only the Python standard library and speaks MCP over stdio.
+It is read-only by default. Write mode adds safe template copy and `.aia` export tools.
 
 ```bash
 python mcp/appinventor_mcp.py --root "C:/path/to/appinventor"
 ```
-
-On Windows you can also use the one-file `mcp/AppInventorNEXT-MCP.exe` with no
-Python install. See [mcp/README.md](mcp/README.md) for client setup.
 
 Or set `APP_INVENTOR_ROOT`. Check all templates with:
 
@@ -70,15 +84,36 @@ Run the tests with:
 python mcp/test_appinventor_mcp.py
 ```
 
-See [mcp/README.md](mcp/README.md) for client configuration and tool details.
+On Windows, use the one-file `mcp/AppInventorNEXT-MCP.exe` with no Python install.
+See [mcp/README.md](mcp/README.md) for client setup and all tools.
 
-## Local full editor (Windows)
+## Templates
 
-The full editor is a Java web app (Jetty, PostgreSQL, and a buildserver). Build the
-source with `ant`, then use `tools/full_launcher.py` to start a portable folder that
-holds the JRE, PostgreSQL, Jetty, `appinventor.war`, the buildserver, and keys.
+The gallery has 13 built-in templates in these categories: Getting started, Reading, Media literacy, Civics, Health, Productivity, AI, Photo, Music, and Language.
 
-`tools/build_full_launcher.py` wraps the launcher as a one-file `AppInventor-NEXT.exe`:
+- **Starter** templates give ready UI and media with empty events to fill in.
+- **Complete** templates are working apps.
+- Every template passes checks for metadata, files, zip layout, screen JSON, assets, secrets, private URLs, and personal paths.
+- Use the authoring guide in the template README or `tools/make_template.py` to add a template.
+
+## Build from source
+
+The upstream source snapshot is about 759 MB, so it is not stored in this repository.
+Clone the upstream source, apply the patches, then build with JDK 21 and Ant:
+
+```bash
+git clone https://github.com/mit-cml/appinventor-sources.git
+cd appinventor-sources
+git apply /path/to/App-Inventor-NEXT/patches/*.patch
+
+cd appinventor
+ant -Dskip.ios=true noplay
+cd starter && ant && cd ..
+ant package
+```
+
+Build the launcher and portable folder with `tools/full_launcher.py` and
+`tools/build_full_launcher.py`:
 
 ```bash
 python tools/build_full_launcher.py --output "C:/path/to/AppInventor-NEXT-Local"
@@ -86,7 +121,7 @@ python tools/build_full_launcher.py --output "C:/path/to/AppInventor-NEXT-Local"
 
 The portable folder needs this layout:
 
-```
+```text
 AppInventor-NEXT.exe
 jre/                  bundled Java runtime
 postgres/             PostgreSQL bin, lib, and share
@@ -96,21 +131,28 @@ appinventor/webapps/  appinventor.war, starter.jar, appinventor.ini (keys are cr
 logs/                 server and PostgreSQL logs
 ```
 
-The prebuilt Windows package is in [GitHub Releases](https://github.com/OmarTools/App-Inventor-NEXT/releases)
-as `AppInventor-NEXT-Local-Windows.zip`. Unzip it, then double-click `AppInventor-NEXT.exe`.
-On first run it creates fresh keys and the PostgreSQL database cluster. It starts PostgreSQL if needed, starts Jetty and
-the buildserver, waits for `http://localhost:8888`, and opens the browser. On the login
-page, click **Continue Without An Account**. Keep the console window open; press Ctrl+C
-to stop the server. `AppInventor-NEXT.exe --check` starts, checks HTTP, and stops.
+## Repository map
 
-Build steps for the WAR and starter from the patched source:
+| Path | Purpose |
+|---|---|
+| `assets/` | New App Inventor-NEXT logo and README banner |
+| `PLAN.md` | Audit findings, decisions, checks, and open items |
+| `patches/` | Ordered patches for the upstream App Inventor source tree |
+| `mcp/` | Dependency-free MCP server, tests, exe, and setup notes |
+| `tools/` | Launcher, release packager, template authoring tool, and tests |
+| `docs/` | License review, trademark notes, and branding rules |
+| `LICENSE` / `NOTICE` | Apache License 2.0 and fork attribution |
 
-```bash
-cd appinventor
-ant -Dskip.ios=true noplay
-cd starter && ant && cd ..
-ant package
-```
+## Status
+
+Early work, tested on Windows x64 with JDK 21:
+
+- Full source build, WAR package, and portable release pass.
+- Live browser test passes for login, project creation, Designer, Blocks, template gallery, template copy, and APK build and download.
+- Server, shared, buildserver, common, and GWT client tests pass. Component tests hit Windows/JDK environment failures; see `PLAN.md` section 103.
+- Not tested yet: a second Windows PC, installing the APK on a device or emulator, iOS/Play/Emulator targets, and `BuildDocs`.
+
+See [PLAN.md](PLAN.md) for every check and every open item.
 
 ## License
 

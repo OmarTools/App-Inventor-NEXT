@@ -18,6 +18,12 @@ A full symbol rename would break extensions, existing projects, and the flow of 
 patches. It is not needed for the fork to work. Product branding shown in the web editor
 and docs can be changed later in the central resource and template files.
 
+## Logo and banner
+
+- `assets/logo.png` is an original mark for App Inventor-NEXT: a rounded-square gradient icon with an interlocking block "N" and a four-point spark.
+- `assets/banner.png` is an original README banner with the logo, the project name, and a block-workspace motif.
+- The mark and the banner do not use the MIT name, the MIT App Inventor bee logo, or any MIT artwork. They are new work under the Apache License 2.0.
+
 ## Rules for new branding
 
 - Never use the MIT name or the MIT/App Inventor logo in a way that suggests endorsement.

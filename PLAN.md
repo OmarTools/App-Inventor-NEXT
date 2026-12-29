@@ -1054,6 +1054,16 @@ Patch: `patches/0059-template-starter-variants-and-hellocodi-complete.patch` (`g
 - [x] Reusing the same token with POST returned HTTP 302 to `Invalid Set Password Link` and sent no cookie. Logging in with `POST /login/` using the new password returned HTTP 302 to `/` with the HttpOnly `AppInventor` cookie.
 - [x] Cleaned up the temporary account and `pwData` row from the local database. No server code changed for this check.
 
+### 106. Branding refresh, README rewrite, and remaining template labels
+Patch: `patches/0060-variant-labels-moodring-dontgetfaked.patch` (`git apply --check` and apply pass on the state after patches 1-59).
+- [x] Created an original logo at `assets/logo.png` (1024x1024, 262,084 bytes) and README banner at `assets/banner.png` (1600x500, 282,429 bytes). The mark is a rounded-square navy-to-indigo gradient icon with an interlocking cyan/violet block "N" and a four-point spark. The banner adds the title, tagline, feature chips, and a block-workspace motif. No MIT logo, MIT name, or MIT artwork is used. `docs/BRANDING.md` now describes both files.
+- [x] Rewrote `README.md` with the banner, badges, release download table, quick start steps, feature overview, MCP setup, template summary, build steps, repository map, status, and license/trademark notice. Checked both PNG files directly; the GitHub page render itself was not opened in a browser.
+- [x] Tagged `MoodRing` as `Starter` (its main screen has no blocks and the project name is `yr_mood_starter`) and `DontGetFaked` as `Complete` (two screens with 167 blocks and working quiz logic). All 13 built-in templates now have a `Starter` or `Complete` label.
+- [x] Live browser test of `DontGetFaked`: copied from the template gallery into a project, Designer loaded, built an APK from the Build menu. Progress reached 100; `build/Android/DontGetFaked.apk` was saved; the download link returned HTTP 200, 8,173,364 bytes, 446 zip entries, `AndroidManifest.xml`, `classes.dex`, and `classes2.dex`.
+- [x] Checks run: `python mcp/appinventor_mcp.py --check-templates` (13 templates, 0 failures); patch 60 apply check; copied templates to `appengine/build/war/templates` and ran `ant -Dskip.ios=true package` (BUILD SUCCESSFUL); fresh extraction of the new release zip (`AppInventor-NEXT.exe --check` exit 0, HTTP 200, clean stop); WAR contains MoodRing `Starter` and DontGetFaked `Complete`.
+- [x] Published release `v0.1.3` at https://github.com/OmarTools/App-Inventor-NEXT/releases/tag/v0.1.3 with the new zip (426,021,173 bytes), launcher exe, MCP exe, and 60-patch bundle. GitHub reports all four assets uploaded. Added a note to the `v0.1.2` release that points to `v0.1.3`.
+- [ ] Still open: Complete partner variants for the other starters, commercial template folders, running template checks in CI on the real source, and a build for every template.
+
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
 2. Section 2 correctness items (zip slip, ReceiveBuildServlet, BuildServer defaults, SAX hardening, RestServlet expiry, Security.java parsing).
