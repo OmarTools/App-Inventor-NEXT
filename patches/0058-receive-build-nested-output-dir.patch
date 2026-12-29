@@ -1,0 +1,32 @@
+diff --git a/appengine/src/com/google/appinventor/server/ReceiveBuildServlet.java b/appengine/src/com/google/appinventor/server/ReceiveBuildServlet.java
+index 5e9fd3d..de5f968 100644
+--- a/appengine/src/com/google/appinventor/server/ReceiveBuildServlet.java
++++ b/appengine/src/com/google/appinventor/server/ReceiveBuildServlet.java
+@@ -52,9 +52,7 @@ public class ReceiveBuildServlet extends OdeServlet {
+     // URIs for receivebuild requests are structured as follows:
+     //   /<baseurl>/receivebuild/encryptedUserAndProjectId/fileId
+     String uriComponents[] = req.getRequestURI().split("/", 5);
+-    if (uriComponents.length < 5
+-        || !ZipEntryUtil.isSafeEntryName(uriComponents[4])
+-        || uriComponents[4].contains("/")) {
++    if (uriComponents.length < 5 || !isSafeBuildDir(uriComponents[4])) {
+       resp.sendError(HttpServletResponse.SC_BAD_REQUEST, "Bad request");
+       return;
+     }
+@@ -131,4 +129,16 @@ public class ReceiveBuildServlet extends OdeServlet {
+       odeFilter.removeUser();
+     }
+   }
++
++  /**
++   * Allows the "build/<target>" folder used by the server (for example "build/Android").
++   * Rejects traversal, extra path segments, and unusual target names.
++   */
++  private static boolean isSafeBuildDir(String path) {
++    if (!ZipEntryUtil.isSafeEntryName(path) || !path.startsWith("build/")) {
++      return false;
++    }
++    String target = path.substring("build/".length());
++    return target.matches("[A-Za-z0-9_-]{1,32}");
++  }
+ }

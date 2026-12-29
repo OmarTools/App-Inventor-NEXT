@@ -1016,6 +1016,16 @@ Patch: `patches/0057-gwt-safe-secure-anon-account.patch` (applies cleanly with `
 - [ ] Not run: a real browser UI test, an APK build, or a second PC test.
 - [x] GitHub release: `v0.1.0` at https://github.com/OmarTools/App-Inventor-NEXT/releases/tag/v0.1.0 with `AppInventor-NEXT-Local-Windows.zip` (425,937,558 bytes), `AppInventor-NEXT.exe`, `AppInventorNEXT-MCP.exe`, and `AppInventor-NEXT-v0.1.0-patches.zip`. GitHub reports all four assets uploaded and the release published.
 
+### 102. Live browser and APK build test; fix ReceiveBuildServlet output folder
+Patch: `patches/0058-receive-build-nested-output-dir.patch` (applies cleanly with `git apply --check` on the state after patches 1-57).
+- [x] Browser check with the local server: login page loaded, **Continue Without An Account** worked, the anonymous revisit code showed, **New project** created `LocalCheck`, the Designer loaded with the component palette and properties, and the Blocks editor loaded with the built-in block categories and workspace. No console errors appeared.
+- [x] APK build test from the editor found a real bug from patch 4: the buildserver callback URL is `/ode2/receivebuild/<encrypted>/build/Android`, but patch 4 rejected every `uriComponents[4]` that contains `/` with HTTP 400. The buildserver compiled, dexed, zipaligned, and signed `LocalCheck.apk`, then failed to send progress and the final APK (all callbacks got 400). The editor stayed at 50 percent.
+- [x] Fixed `ReceiveBuildServlet` with `isSafeBuildDir`: it requires a safe path, the `build/` prefix, no extra slash, and a target name that matches `[A-Za-z0-9_-]{1,32}`. It still rejects `..`, backslashes, absolute paths, and extra path segments. Patch 58 saved and checked.
+- [x] Rebuilt with `ant -Dskip.ios=true noplay` (20s, BUILD SUCCESSFUL) and `ant package` (25s, BUILD SUCCESSFUL); replaced `appinventor.war` in the portable folder. Re-ran the APK build from the editor: progress 0 to 100 was received, `build/Android/LocalCheck.apk` and `build/Android/build.out` were saved, and the editor showed the download link. `GET /b/try1` returned HTTP 200 `application/vnd.android.package-archive`, 3.6 MB, 442 zip entries, `AndroidManifest.xml`, `classes.dex`, `classes2.dex`, and an APK Signing Block.
+- [x] Repackaged `AppInventor-NEXT-Local-Windows.zip` with the fixed WAR. Fresh extraction test: `AppInventor-NEXT.exe --check` exit 0; created keys and database, returned HTTP 200, stopped PostgreSQL cleanly.
+- [x] Published release `v0.1.1` with the fixed zip, launcher exe, MCP exe, and 58-patch bundle. `v0.1.0` has the build callback bug and is superseded.
+- [ ] Not run: installing the APK on a device or emulator, iOS/Play/Emulator Ant targets, `BuildDocs`, or a second Windows PC.
+
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
 2. Section 2 correctness items (zip slip, ReceiveBuildServlet, BuildServer defaults, SAX hardening, RestServlet expiry, Security.java parsing).
