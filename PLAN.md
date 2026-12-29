@@ -1032,7 +1032,8 @@ Patch: `patches/0058-receive-build-nested-output-dir.patch` (applies cleanly wit
 - [x] `buildserver` `ant -Dskip.ios=true tests`: 104 tests, 0 failures, 0 errors; BUILD SUCCESSFUL.
 - [x] `common` `ant tests`: 10 tests, 0 failures, 0 errors; BUILD SUCCESSFUL.
 - [~] `components` `ant -Dskip.ios=true tests` ran 25 test classes (618 tests, 2 failures, 39 errors) before the 5-minute tool timeout stopped it during `MarkerTest`. All failures are Windows/JDK environment issues, not patch regressions: `ClockTest.testAddSeconds` (JDK 21 uses a narrow no-break space in `AM`), and `DataFileTest`, `FileTest`, and `MapTest.save` (`URI has an authority component` for `file:///C:/...` paths, plus `file:///android_asset/` path formatting). The rest of the components suite did not run.
-- [ ] Not run: `AiClientLibTests` (GWT client tests), root `ant tests` (also runs Blockly Karma, iOS, and remaining components tests), template build for every built-in template, and GitHub Actions full build.
+- [x] `appengine` `ant AiClientLibTests`: 25 tests in 7 classes, 0 failures, 0 errors; BUILD SUCCESSFUL in 2 minutes 22 seconds. Includes the GWT-compiled `OdeTest` (2 tests, 133 seconds).
+- [ ] Not run: root `ant tests` (also runs Blockly Karma, iOS, and remaining components tests), template build for every built-in template, and GitHub Actions full build.
 
 ### 104. Template gallery live check; Starter labels and HelloCodiComplete
 Patch: `patches/0059-template-starter-variants-and-hellocodi-complete.patch` (`git apply --check` passes on the state after patches 1-58).
@@ -1044,6 +1045,14 @@ Patch: `patches/0059-template-starter-variants-and-hellocodi-complete.patch` (`g
 - [x] Repackaged `AppInventor-NEXT-Local-Windows.zip` (426,021,153 bytes) with the new WAR and ran a fresh extraction test: `AppInventor-NEXT.exe --check` exit 0, created keys and database, HTTP 200, PostgreSQL stopped cleanly. The extracted WAR contains HelloCodiComplete and the Starter label on HelloCodi.
 - [x] Published release `v0.1.2` at https://github.com/OmarTools/App-Inventor-NEXT/releases/tag/v0.1.2 with the new zip, launcher exe, MCP exe, and 59-patch bundle. GitHub reports all four assets uploaded. Added a note to the `v0.1.1` release that points to `v0.1.2`.
 - [ ] Still open: Complete partner variants for the other starters, variant labels for MoodRing and DontGetFaked, commercial template folders, running template checks in CI on the real source, and a build for every template.
+
+### 105. Live password reset flow check (section 95 and section 97)
+- [x] Started the portable editor server and created a temporary account `resetcheck@example.invalid` plus one `pwData` row directly in the local PostgreSQL database (deleted after the test). This simulates a user who clicks the reset link from email.
+- [x] `GET /login/<valid-token>/setpw` with no session cookie: HTTP 200, returned the "Set Your Password" form with `action="/login/<token>/setpw"`, and sent **no** `Set-Cookie` header. This confirms patch 54: a GET request on the reset link does not log the user in.
+- [x] `GET /login/not-a-real-token/setpw`: HTTP 302 to `/login/?locale=&error=Invalid Set Password Link`, no cookie.
+- [x] `POST /login/<valid-token>/setpw` with `password=ResetTestPass123!&locale=en`: HTTP 302 to `/?locale=en`, sent `Set-Cookie: AppInventor=...; Path=/; SameSite=Lax; HttpOnly` (patch 56), set the account password to a `sha256:120000:...` hash, and removed the `pwData` row.
+- [x] Reusing the same token with POST returned HTTP 302 to `Invalid Set Password Link` and sent no cookie. Logging in with `POST /login/` using the new password returned HTTP 302 to `/` with the HttpOnly `AppInventor` cookie.
+- [x] Cleaned up the temporary account and `pwData` row from the local database. No server code changed for this check.
 
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
