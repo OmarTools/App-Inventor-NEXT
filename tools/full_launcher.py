@@ -18,7 +18,7 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 APP_PORT = 8888
 PG_PORT = 5432
 APP_URL = f"http://localhost:{APP_PORT}/"
@@ -74,10 +74,40 @@ class Launcher:
         return env
 
     def check_files(self) -> None:
-        needed = [self.java, self.pg_ctl, self.starter, self.webapps / "appinventor.war"]
+        needed = [self.java, self.pg_ctl, self.starter, self.webapps / "appinventor.war",
+                  self.webapps / "appinventor.ini"]
         missing = [str(path) for path in needed if not path.is_file()]
         if missing:
             raise RuntimeError("Missing files:\n  " + "\n  ".join(missing))
+
+    def ensure_keys(self) -> None:
+        """Create fresh Keyczar keys on first run."""
+        if not (self.webapps / "authkey" / "meta").is_file():
+            print("Creating the auth key (first run)...")
+            result = subprocess.run(
+                [str(self.java), "-jar", "starter.jar", "makeauthkey"],
+                cwd=str(self.webapps), capture_output=True, text=True, env=self.env(),
+            )
+            if result.returncode != 0 or not (self.webapps / "authkey" / "meta").is_file():
+                raise RuntimeError("makeauthkey failed:\n" + result.stdout + result.stderr)
+        for name in ("tokenkey", "gallerykey", "surveykey"):
+            keydir = self.webapps / name
+            if (keydir / "meta").is_file():
+                continue
+            print(f"Creating {name} (first run)...")
+            keydir.mkdir(parents=True, exist_ok=True)
+            for command in (
+                ["create", f"--location={name}", "--purpose=crypt"],
+                ["addkey", f"--location={name}", "--size=128"],
+                ["promote", f"--location={name}", "--version=1"],
+            ):
+                result = subprocess.run(
+                    [str(self.java), "-cp", "starter.jar", "org.keyczar.KeyczarTool", *command],
+                    cwd=str(self.webapps), capture_output=True, text=True, env=self.env(),
+                )
+                if result.returncode != 0:
+                    raise RuntimeError(f"Key generation failed for {name}:\n"
+                                       + result.stdout + result.stderr)
 
     def pg_ready(self) -> bool:
         if not port_open(PG_PORT):
@@ -188,13 +218,22 @@ class Launcher:
 
     def run(self, open_browser: bool = True, check_only: bool = False) -> int:
         self.check_files()
+        self.ensure_keys()
         self.start_postgres()
         self.start_server()
         try:
             if check_only:
-                with urllib.request.urlopen(APP_URL, timeout=20) as response:
-                    print(f"GET {APP_URL} -> HTTP {response.status}")
-                return 0
+                deadline = time.monotonic() + 120
+                last_error: Exception | None = None
+                while time.monotonic() < deadline:
+                    try:
+                        with urllib.request.urlopen(APP_URL, timeout=30) as response:
+                            print(f"GET {APP_URL} -> HTTP {response.status}")
+                            return 0
+                    except Exception as exc:
+                        last_error = exc
+                        time.sleep(2)
+                raise RuntimeError(f"HTTP check failed: {last_error}")
             if open_browser:
                 print(f"Opening {APP_URL} in your browser...")
                 webbrowser.open(APP_URL)

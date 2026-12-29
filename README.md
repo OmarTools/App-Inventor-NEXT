@@ -92,11 +92,13 @@ jre/                  bundled Java runtime
 postgres/             PostgreSQL bin, lib, and share
 pgdata/               database cluster (created on first run)
 appinventor/          Jetty home, start.d, resources, buildserver
-appinventor/webapps/  appinventor.war, starter.jar, appinventor.ini, authkey, tokenkey, ...
+appinventor/webapps/  appinventor.war, starter.jar, appinventor.ini (keys are created on first run)
 logs/                 server and PostgreSQL logs
 ```
 
-Double-click `AppInventor-NEXT.exe`. It starts PostgreSQL if needed, starts Jetty and
+The prebuilt Windows package is in [GitHub Releases](https://github.com/OmarTools/App-Inventor-NEXT/releases)
+as `AppInventor-NEXT-Local-Windows.zip`. Unzip it, then double-click `AppInventor-NEXT.exe`.
+On first run it creates fresh keys and the PostgreSQL database cluster. It starts PostgreSQL if needed, starts Jetty and
 the buildserver, waits for `http://localhost:8888`, and opens the browser. On the login
 page, click **Continue Without An Account**. Keep the console window open; press Ctrl+C
 to stop the server. `AppInventor-NEXT.exe --check` starts, checks HTTP, and stops.

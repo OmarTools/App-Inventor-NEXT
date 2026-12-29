@@ -1008,6 +1008,14 @@ Patch: `patches/0057-gwt-safe-secure-anon-account.patch` (applies cleanly with `
 - [x] Checks run: `AppInventor-NEXT.exe --version` prints `1.0.0`; `AppInventor-NEXT.exe --check` exit 0 (started PostgreSQL and App Inventor, `GET http://localhost:8888/` -> HTTP 200 after redirect, stopped PostgreSQL cleanly); manual live test: `POST /login` with `noaccount=true` logged in, set the HttpOnly `AppInventor` cookie (patch 56 works live), created secure anonymous account `anon-6447598210327`, returned the ODE page; `ode/ode.nocache.js`, `ode/messages.nocache.js`, and `static/css/gwt.css` returned HTTP 200; the buildserver bound port 9990.
 - [ ] Not run: a real browser render/interaction of the GWT editor, creating a project in the UI, an APK build, or a run on a second PC. The full editor is a portable folder plus launcher exe, not one single file; the 501 MB folder is local only and not committed.
 
+### 101. First-run keys and GitHub release
+- [x] `tools/full_launcher.py` is now 1.1.0. It creates fresh `authkey`, `tokenkey`, `gallerykey`, and `surveykey` on first run when they are missing, and requires `appinventor.ini` before start. This lets a release zip omit keys and `pgdata`.
+- [x] Added `tools/package_local_release.py`. It zips the portable folder and leaves out `pgdata`, `logs`, generated keys, and `appinventor.xml`. The launcher creates them on first run. The release zip is 406.2 MB with 2,202 files.
+- [x] Fixed `--check` after the first fresh test timed out at 20s on the first HTTP request. `--check` now retries `GET /` for up to 120s.
+- [x] Fresh extraction test on the final zip: extracted to a new folder, ran `AppInventor-NEXT.exe --check` -> created all four keys, created the PostgreSQL cluster and `appinventor_db`, started Jetty and the buildserver, `GET http://localhost:8888/` -> HTTP 200, exit 0, PostgreSQL stopped cleanly.
+- [ ] Not run: a real browser UI test, an APK build, or a second PC test.
+- [x] GitHub release: `v0.1.0` with `AppInventor-NEXT-Local-Windows.zip`, the launcher exe, the MCP exe, and a patch bundle.
+
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
 2. Section 2 correctness items (zip slip, ReceiveBuildServlet, BuildServer defaults, SAX hardening, RestServlet expiry, Security.java parsing).
