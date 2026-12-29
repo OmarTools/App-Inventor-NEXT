@@ -1026,6 +1026,23 @@ Patch: `patches/0058-receive-build-nested-output-dir.patch` (applies cleanly wit
 - [x] Published release `v0.1.1` at https://github.com/OmarTools/App-Inventor-NEXT/releases/tag/v0.1.1 with the fixed zip (425,937,730 bytes), launcher exe, MCP exe, and 58-patch bundle. GitHub reports all four assets uploaded. Added a note to the `v0.1.0` release that points to `v0.1.1`.
 - [ ] Not run: installing the APK on a device or emulator, iOS/Play/Emulator Ant targets, `BuildDocs`, or a second Windows PC.
 
+### 103. Upstream test suites after the full build
+- [x] `appengine` `ant AiServerLibTests`: 37 tests, 0 failures, 0 errors, 1 skipped; BUILD SUCCESSFUL.
+- [x] `appengine` `ant AiSharedLibTests`: 26 tests, 0 failures, 0 errors; BUILD SUCCESSFUL.
+- [x] `buildserver` `ant -Dskip.ios=true tests`: 104 tests, 0 failures, 0 errors; BUILD SUCCESSFUL.
+- [x] `common` `ant tests`: 10 tests, 0 failures, 0 errors; BUILD SUCCESSFUL.
+- [~] `components` `ant -Dskip.ios=true tests` ran 25 test classes (618 tests, 2 failures, 39 errors) before the 5-minute tool timeout stopped it during `MarkerTest`. All failures are Windows/JDK environment issues, not patch regressions: `ClockTest.testAddSeconds` (JDK 21 uses a narrow no-break space in `AM`), and `DataFileTest`, `FileTest`, and `MapTest.save` (`URI has an authority component` for `file:///C:/...` paths, plus `file:///android_asset/` path formatting). The rest of the components suite did not run.
+- [ ] Not run: `AiClientLibTests` (GWT client tests), root `ant tests` (also runs Blockly Karma, iOS, and remaining components tests), template build for every built-in template, and GitHub Actions full build.
+
+### 104. Template gallery live check; Starter labels and HelloCodiComplete
+Patch: `patches/0059-template-starter-variants-and-hellocodi-complete.patch` (`git apply --check` passes on the state after patches 1-58).
+- [x] Live browser check of the template gallery from **New Project -> Templates**: opened from the real New Project dialog, showed all built-in templates with categories, search, badges, "What you will build", details, and "Use template". Search `Purr` filtered to HelloPurr and HelloPurrStarter. `Use template` on HelloPurrStarter created project 2 (`HelloPurrStarter`) with `kitty.png` and `meow.mp3`. `Use template` on HelloPurr created project 3 and loaded the tabby blocks (`Button1.Click` -> `Sound1.Play` and `Sound1.Vibrate`).
+- [x] Tagged the 8 built-in templates that have empty blocks as `variant` `Starter`: DIYBookClub, HelloCodi, MapTheMovement, MyToDoList, SimpleChatbot, SnapchatRemix, SoundLibrary, TranslateApp. HelloPurrStarter was already `Starter` and HelloPurr was already `Complete`. DontGetFaked and MoodRing already contain blocks, so they are left untagged.
+- [x] Added `HelloCodiComplete`: metadata with `variant` `Complete`, `components` Button and Sound, and relative screenshot/thumbnail links to HelloCodi; zip built from HelloCodi with `Button1` image `codi.jpg`, `Sound1` source `Bee-Sound.mp3`, and the working Click blocks. The HelloCodi starter stays as `HelloCodi`.
+- [x] Checks run: `python mcp/appinventor_mcp.py --check-templates` (13 templates, 0 failures); `python mcp/test_appinventor_mcp.py` (17 tests, 0 failures, 1 skipped); `python tools/test_make_template.py` (11 tests, 0 failures); `git apply --check` and `git apply` of patch 59 on the pre-change tree (both exit 0); copied updated templates into `appengine/build/war/templates`, `ant -Dskip.ios=true package` BUILD SUCCESSFUL, and the WAR contains the new folder and updated JSON files.
+- [x] Live browser check after installing the new WAR: gallery showed 13 templates; HelloCodiComplete showed the `Complete` badge and loaded its screenshot. `Use template` created project 4 (`HelloCodiComplete`) with `codi.jpg` and `Bee-Sound.mp3`, loaded the Blocks editor with `Button1.Click` -> `Sound1.Play` and `Sound1.Vibrate`, and built an APK from the Build menu. Progress reached 100; `build/Android/HelloCodiComplete.apk` was saved; the download link `/b/402gc` returned HTTP 200, 3.7 MB, 444 zip entries, `AndroidManifest.xml`, `classes.dex`, and `classes2.dex`.
+- [ ] Still open: Complete partner variants for the other starters, variant labels for MoodRing and DontGetFaked, commercial template folders, running template checks in CI on the real source, and a build for every template.
+
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
 2. Section 2 correctness items (zip slip, ReceiveBuildServlet, BuildServer defaults, SAX hardening, RestServlet expiry, Security.java parsing).
