@@ -1014,7 +1014,7 @@ Patch: `patches/0057-gwt-safe-secure-anon-account.patch` (applies cleanly with `
 - [x] Fixed `--check` after the first fresh test timed out at 20s on the first HTTP request. `--check` now retries `GET /` for up to 120s.
 - [x] Fresh extraction test on the final zip: extracted to a new folder, ran `AppInventor-NEXT.exe --check` -> created all four keys, created the PostgreSQL cluster and `appinventor_db`, started Jetty and the buildserver, `GET http://localhost:8888/` -> HTTP 200, exit 0, PostgreSQL stopped cleanly.
 - [ ] Not run: a real browser UI test, an APK build, or a second PC test.
-- [x] GitHub release: `v0.1.0` with `AppInventor-NEXT-Local-Windows.zip`, the launcher exe, the MCP exe, and a patch bundle.
+- [x] GitHub release: `v0.1.0` at https://github.com/OmarTools/App-Inventor-NEXT/releases/tag/v0.1.0 with `AppInventor-NEXT-Local-Windows.zip` (425,937,558 bytes), `AppInventor-NEXT.exe`, `AppInventorNEXT-MCP.exe`, and `AppInventor-NEXT-v0.1.0-patches.zip`. GitHub reports all four assets uploaded and the release published.
 
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
