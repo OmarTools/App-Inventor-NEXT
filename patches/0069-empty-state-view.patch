@@ -1,0 +1,345 @@
+diff --git b/appinventor/appengine/src/com/google/appinventor/client/editor/simple/components/MockEmptyStateView.java b/appinventor/appengine/src/com/google/appinventor/client/editor/simple/components/MockEmptyStateView.java
+new file mode 100644
+index 0000000..7475a95
+--- /dev/null
++++ b/appinventor/appengine/src/com/google/appinventor/client/editor/simple/components/MockEmptyStateView.java
+@@ -0,0 +1,80 @@
++// -*- mode: java; c-basic-offset: 2; -*-
++// Copyright 2026 App Inventor-NEXT contributors
++// Released under the Apache License, Version 2.0
++// http://www.apache.org/licenses/LICENSE-2.0
++
++package com.google.appinventor.client.editor.simple.components;
++
++import com.google.appinventor.client.editor.simple.SimpleEditor;
++import com.google.gwt.safehtml.shared.SafeHtmlUtils;
++import com.google.gwt.user.client.ui.HTML;
++
++/**
++ * Mock EmptyStateView component, used in the designer.
++ *
++ */
++public final class MockEmptyStateView extends MockVisibleComponent {
++
++  /**
++   * Component type name.
++   */
++  public static final String TYPE = "EmptyStateView";
++
++  private static final String PROPERTY_NAME_TITLE = "Title";
++  private static final String PROPERTY_NAME_MESSAGE = "Message";
++  private static final String PROPERTY_NAME_BUTTONTEXT = "ButtonText";
++
++  private final HTML panel;
++  private String title = "Nothing here yet";
++  private String message = "Add your first item to see it here.";
++  private String buttonText = "Add";
++
++  public MockEmptyStateView(SimpleEditor editor) {
++    super(editor, TYPE, images.label());
++    panel = new HTML();
++    panel.setStylePrimaryName("ode-SimpleMockComponent");
++    initComponent(panel);
++    refreshView();
++  }
++
++  private void refreshView() {
++    StringBuilder builder = new StringBuilder();
++    builder.append("<div style=\"padding:8px;text-align:center;\">");
++    builder.append("<div style=\"font-size:16px;font-weight:bold;\">")
++        .append(SafeHtmlUtils.htmlEscape(title)).append("</div>");
++    builder.append("<div style=\"font-size:12px;color:gray;margin-top:4px;\">")
++        .append(SafeHtmlUtils.htmlEscape(message)).append("</div>");
++    if (!buttonText.isEmpty()) {
++      builder.append("<div style=\"display:inline-block;margin-top:6px;padding:3px 10px;"
++          + "border:1px solid #999;border-radius:3px;font-size:12px;\">")
++          .append(SafeHtmlUtils.htmlEscape(buttonText)).append("</div>");
++    }
++    builder.append("</div>");
++    panel.setHTML(builder.toString());
++  }
++
++  @Override
++  public int getPreferredWidth() {
++    return 200;
++  }
++
++  @Override
++  public int getPreferredHeight() {
++    return 140;
++  }
++
++  @Override
++  public void onPropertyChange(String propertyName, String newValue) {
++    super.onPropertyChange(propertyName, newValue);
++    if (propertyName.equals(PROPERTY_NAME_TITLE)) {
++      title = newValue;
++      refreshView();
++    } else if (propertyName.equals(PROPERTY_NAME_MESSAGE)) {
++      message = newValue;
++      refreshView();
++    } else if (propertyName.equals(PROPERTY_NAME_BUTTONTEXT)) {
++      buttonText = newValue;
++      refreshView();
++    }
++  }
++}
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/editor/simple/palette/BaseComponentFactory.java b/appinventor/appengine/src/com/google/appinventor/client/editor/simple/palette/BaseComponentFactory.java
+index 2787567..af589ca 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/editor/simple/palette/BaseComponentFactory.java
++++ b/appinventor/appengine/src/com/google/appinventor/client/editor/simple/palette/BaseComponentFactory.java
+@@ -32,6 +32,7 @@ import com.google.appinventor.client.editor.simple.components.MockImage;
+ import com.google.appinventor.client.editor.simple.components.MockImageBot;
+ import com.google.appinventor.client.editor.simple.components.MockImagePicker;
+ import com.google.appinventor.client.editor.simple.components.MockImageSprite;
++import com.google.appinventor.client.editor.simple.components.MockEmptyStateView;
+ import com.google.appinventor.client.editor.simple.components.MockLabel;
+ import com.google.appinventor.client.editor.simple.components.MockLineString;
+ import com.google.appinventor.client.editor.simple.components.MockLinearProgress;
+@@ -144,6 +145,8 @@ public class BaseComponentFactory implements ComponentFactory {
+       return new MockSwitch(editor);
+     } else if (name.equals(MockImage.TYPE)) {
+       return new MockImage(editor);
++    } else if (name.equals(MockEmptyStateView.TYPE)) {
++      return new MockEmptyStateView(editor);
+     } else if (name.equals(MockLabel.TYPE)) {
+       return new MockLabel(editor);
+     } else if (name.equals(MockListView.TYPE)) {
+diff --git b/appinventor/components/src/com/google/appinventor/components/runtime/EmptyStateView.java b/appinventor/components/src/com/google/appinventor/components/runtime/EmptyStateView.java
+new file mode 100644
+index 0000000..77f5343
+--- /dev/null
++++ b/appinventor/components/src/com/google/appinventor/components/runtime/EmptyStateView.java
+@@ -0,0 +1,232 @@
++// -*- mode: java; c-basic-offset: 2; -*-
++// Copyright 2026 App Inventor-NEXT contributors
++// Released under the Apache License, Version 2.0
++// http://www.apache.org/licenses/LICENSE-2.0
++
++package com.google.appinventor.components.runtime;
++
++import android.content.Context;
++import android.graphics.Color;
++import android.graphics.Typeface;
++import android.view.Gravity;
++import android.view.View;
++import android.widget.Button;
++import android.widget.ImageView;
++import android.widget.LinearLayout;
++import android.widget.TextView;
++import com.google.appinventor.components.annotations.DesignerComponent;
++import com.google.appinventor.components.annotations.DesignerProperty;
++import com.google.appinventor.components.annotations.PropertyCategory;
++import com.google.appinventor.components.annotations.SimpleEvent;
++import com.google.appinventor.components.annotations.SimpleFunction;
++import com.google.appinventor.components.annotations.SimpleObject;
++import com.google.appinventor.components.annotations.SimpleProperty;
++import com.google.appinventor.components.common.ComponentCategory;
++import com.google.appinventor.components.common.PropertyTypeConstants;
++
++/**
++ * A friendly placeholder for an empty list or screen.
++ *
++ * <p>Show this view when a list has no items yet. It displays a small icon, a title, a short hint,
++ * and an optional button. When the user taps the button, the {@link #ActionClicked()} event fires.
++ */
++@DesignerComponent(version = 1,
++    description = "A friendly placeholder that shows an icon, a title, a short hint, and an "
++        + "optional button when a list or screen has no data yet.",
++    category = ComponentCategory.USERINTERFACE,
++    iconName = "images/label.png")
++@SimpleObject
++public final class EmptyStateView extends AndroidViewComponent {
++
++  private final LinearLayout layout;
++  private final TextView titleView;
++  private final TextView messageView;
++  private final Button actionButton;
++  private String titleText = "";
++  private String messageText = "";
++  private String buttonText = "";
++
++  /**
++   * Creates a new EmptyStateView component.
++   *
++   * @param container  container, the component will be placed in
++   */
++  public EmptyStateView(ComponentContainer container) {
++    super(container);
++    Context context = container.$context();
++    float density = context.getResources().getDisplayMetrics().density;
++
++    layout = new LinearLayout(context);
++    layout.setOrientation(LinearLayout.VERTICAL);
++    layout.setGravity(Gravity.CENTER_HORIZONTAL);
++    int pad = Math.round(24 * density);
++    layout.setPadding(pad, pad, pad, pad);
++
++    ImageView iconView = new ImageView(context);
++    iconView.setImageResource(android.R.drawable.ic_dialog_info);
++    LinearLayout.LayoutParams iconParams =
++        new LinearLayout.LayoutParams(Math.round(56 * density), Math.round(56 * density));
++    iconParams.gravity = Gravity.CENTER_HORIZONTAL;
++    layout.addView(iconView, iconParams);
++
++    titleView = new TextView(context);
++    titleView.setTypeface(Typeface.DEFAULT_BOLD);
++    titleView.setTextSize(20);
++    titleView.setGravity(Gravity.CENTER_HORIZONTAL);
++    layout.addView(titleView,
++        new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
++            LinearLayout.LayoutParams.WRAP_CONTENT));
++
++    messageView = new TextView(context);
++    messageView.setTextSize(16);
++    messageView.setGravity(Gravity.CENTER_HORIZONTAL);
++    LinearLayout.LayoutParams messageParams =
++        new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
++            LinearLayout.LayoutParams.WRAP_CONTENT);
++    messageParams.topMargin = Math.round(8 * density);
++    layout.addView(messageView, messageParams);
++
++    actionButton = new Button(context);
++    actionButton.setAllCaps(false);
++    actionButton.setOnClickListener(new View.OnClickListener() {
++      @Override
++      public void onClick(View view) {
++        ActionClicked();
++      }
++    });
++    LinearLayout.LayoutParams buttonParams =
++        new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
++            LinearLayout.LayoutParams.WRAP_CONTENT);
++    buttonParams.topMargin = Math.round(16 * density);
++    buttonParams.gravity = Gravity.CENTER_HORIZONTAL;
++    layout.addView(actionButton, buttonParams);
++
++    container.$add(this);
++
++    updateColors();
++    Title("Nothing here yet");
++    Message("Add your first item to see it here.");
++    ButtonText("Add");
++  }
++
++  private void updateColors() {
++    boolean dark = container.$form().isDarkTheme();
++    titleView.setTextColor(dark ? Color.WHITE : Color.DKGRAY);
++    messageView.setTextColor(dark ? Color.LTGRAY : Color.GRAY);
++  }
++
++  @Override
++  public View getView() {
++    return layout;
++  }
++
++  /**
++   * Returns the title text of this placeholder.
++   *
++   * @return  title text
++   */
++  @SimpleProperty(
++      category = PropertyCategory.APPEARANCE,
++      description = "The title text shown in the empty state view.")
++  public String Title() {
++    return titleText;
++  }
++
++  /**
++   * Specifies the title text of this placeholder.
++   *
++   * @param title  new title text
++   */
++  @DesignerProperty(editorType = PropertyTypeConstants.PROPERTY_TYPE_STRING,
++      defaultValue = "Nothing here yet")
++  @SimpleProperty
++  public void Title(String title) {
++    titleText = title == null ? "" : title;
++    titleView.setText(titleText);
++  }
++
++  /**
++   * Returns the hint text of this placeholder.
++   *
++   * @return  hint text
++   */
++  @SimpleProperty(
++      category = PropertyCategory.APPEARANCE,
++      description = "The short hint text shown below the title.")
++  public String Message() {
++    return messageText;
++  }
++
++  /**
++   * Specifies the hint text of this placeholder.
++   *
++   * @param message  new hint text
++   */
++  @DesignerProperty(editorType = PropertyTypeConstants.PROPERTY_TYPE_STRING,
++      defaultValue = "Add your first item to see it here.")
++  @SimpleProperty
++  public void Message(String message) {
++    messageText = message == null ? "" : message;
++    messageView.setText(messageText);
++  }
++
++  /**
++   * Returns the text on the action button of this placeholder.
++   *
++   * @return  button text
++   */
++  @SimpleProperty(
++      category = PropertyCategory.APPEARANCE,
++      description = "The text on the action button. Leave it empty to hide the button.")
++  public String ButtonText() {
++    return buttonText;
++  }
++
++  /**
++   * Specifies the text on the action button of this placeholder. When the text is empty, the
++   * button is hidden.
++   *
++   * @param buttonText  new button text
++   */
++  @DesignerProperty(editorType = PropertyTypeConstants.PROPERTY_TYPE_STRING,
++      defaultValue = "Add")
++  @SimpleProperty
++  public void ButtonText(String buttonText) {
++    this.buttonText = buttonText == null ? "" : buttonText;
++    actionButton.setText(this.buttonText);
++    actionButton.setVisibility(this.buttonText.isEmpty() ? View.GONE : View.VISIBLE);
++  }
++
++  /**
++   * Shows the placeholder with the given title, hint, and button text. When `buttonText` is empty,
++   * the button is hidden.
++   *
++   * @param title  title text
++   * @param message  short hint text
++   * @param buttonText  text on the action button, or empty to hide the button
++   */
++  @SimpleFunction(description = "Shows the empty state view with a title, a short hint, and an "
++      + "optional button. Leave the button text empty to hide the button.")
++  public void Show(String title, String message, String buttonText) {
++    Title(title);
++    Message(message);
++    ButtonText(buttonText);
++    layout.setVisibility(View.VISIBLE);
++  }
++
++  /**
++   * Hides the placeholder. Use this when the list has data again.
++   */
++  @SimpleFunction(description = "Hides the empty state view, for example when the list has data.")
++  public void Hide() {
++    layout.setVisibility(View.GONE);
++  }
++
++  /**
++   * Indicates that the user tapped the action button of the placeholder.
++   */
++  @SimpleEvent(description = "Indicates that the user tapped the action button.")
++  public void ActionClicked() {
++    EventDispatcher.dispatchEvent(this, "ActionClicked");
++  }
++}
