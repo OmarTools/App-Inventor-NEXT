@@ -1072,6 +1072,46 @@ Patch: `patches/0061-template-soundlibrary-complete.patch` (applies cleanly with
 - [x] Checks run: `python mcp/appinventor_mcp.py --root <extracted templates> --check-templates` reports `SoundLibrary` and `SoundLibraryComplete` with `"ok": true`; `git apply --check` on patch 61 (pass). The JSON has all required metadata fields and relative image links.
 - [ ] Not run: `ant package` with the patch applied on the source tree (the source tree is no longer on this machine), a live gallery/APK build of `SoundLibraryComplete`, and a new release zip. The WAR in the portable folder already contains the folder.
 
+### 108. MyToDoListComplete template
+Patch: `patches/0062-template-mytodolist-complete.patch` (applies cleanly with `git apply --check` on an empty templates folder).
+- [x] Added `MyToDoListComplete` as the Complete partner of the `MyToDoList` starter. The starter was an empty screen, so the Complete version has its own simple UI: title label, task text box with an Add button, task `ListView`, a Clear all button, `Notifier`, and a `TinyDB` with namespace `MyToDoList`.
+- [x] Blocks (59 blocks, unique ids): `Screen1.Initialize` loads the saved list with `TinyDB1.GetValue("tasks", [])` and shows it; `AddButton.Click` rejects an empty task, rejects a duplicate with `lists is in`, adds the task, saves it, updates the list, and clears the text box; `TasksListView.AfterPicking` removes the tapped task, saves, updates the list, and shows a message; `ClearButton.Click` clears the list and saves it, or says it is already empty when the list has 0 items.
+- [x] Metadata: category `Productivity`, level `Beginner`, 30 minutes, tags `tasks` and `lists`, backend `TinyDB`, components `Button`, `HorizontalArrangement`, `Label`, `ListView`, `Notifier`, `TextBox`, `TinyDB`, `variant` `Complete`, and relative screenshot/thumbnail links to `../MyToDoList/`.
+- [x] Checks run: `python mcp/appinventor_mcp.py --root <extracted templates> --check-templates` checked 16 templates with 0 failures; `MyToDoList` and `MyToDoListComplete` both report `ok: true` and no issues; the `.bky` parses as XML with 59 blocks and 59 unique ids; the `.scm` `$JSON` parses; `git apply --check` on patch 62 (pass).
+- [ ] Not run: `ant package` on the source tree, a live gallery/APK build of `MyToDoListComplete`, and a new release zip. The `HorizontalArrangement` widths (`-2`) are a layout guess and should be checked on a phone screen.
+
+## Phase 10 - Ideas for proper apps: loading, splash, sign-in (backlog, from user request 2026-12-30)
+
+Goal: list the small pieces that turn a demo into a proper app: loading placeholders, launch screens, and easy sign-in. These build on Phase 4 (UI), Phase 5 section 14-16 (auth, services), and Phase 6 section 21 (backend). They are ideas, not implemented yet.
+
+### A. Loading and empty states (do first; works with current components)
+- [ ] **Skeleton loader component (shimmer).** A view that shows gray placeholder bars and cards while data loads from `Web`, `CloudDB`, `Spreadsheet`, or `FirebaseDB`. Blocks: `Show`, `Hide`, `SetRows`, `SetLines`. Properties: `Rows`, `Lines`, `Animated`, `BaseColor`, `HighlightColor`, `CornerRadius`, `Placement` (covers a target arrangement or the whole screen). Use an Android `ValueAnimator` gradient shader on rounded drawables; no new library needed. Pair with a `Loading` state on `Web`/`CloudDB` calls: show skeleton before the request, hide it in `GotText` or on error. A beginner helper block `Web.GetTextWithSkeleton` can do both.
+- [ ] **Empty state view.** When a list is empty, show an icon, a short title, a one-line hint, and an optional action button ("Add your first task"). Blocks: `Show(title, message, buttonText)`, `Hide`, event `ActionClicked`. Replaces `Notifier.ShowAlert` popups for empty lists.
+- [ ] **Pull to refresh.** On `ListView` (and maybe any vertical arrangement): swipe down triggers `Refresh` event. Use `SwipeRefreshLayout` from the bundled AndroidX libraries. Great with TinyDB, CloudDB, and REST lists.
+- [ ] **Toast/Snackbar with an action.** `Notifier.ShowSnackbar(text, actionText)` with `ActionClicked` event and `Undo` examples (undo delete of a task). Uses the existing `com.google.android.material` plan from Phase 4.
+- [ ] **Button loading state.** Property `Loading` on `ButtonBase` that disables taps and shows a small spinner. One-line fix for double submits on sign-in and save buttons.
+- [ ] **Network/offline banner.** A small non-visible component (or `Notifier` helper) that reports online/offline with `ConnectivityManager.NetworkCallback` and shows a top banner; queues or warns on failed requests.
+
+### B. Splash and launch screens
+- [ ] **Splash screen component and theme.** Upgrade Phase 4's Splash Screen API item into a real feature: `Splash.Show(logoAsset, backgroundColor, minimumMillis, keepUntilReady)` and `Splash.Done`. Use the Android 12+ `SplashScreen` API (icon, background, `setKeepOnScreenCondition`) with a fallback theme for older versions. Blocks hide it when data or login is ready, so slow starts do not look frozen. Designer preview for the splash. iOS launch screen parity.
+- [ ] **App onboarding / first-run slides.** Optional simple component (`Onboarding` with `Pages` list, images, captions, `Finished` event, stored in TinyDB) for a 2-3 page intro. Lower priority than splash.
+- [ ] **Branding in the theme:** app icon, round icon, monochrome layer (already in Phase 4), splash colors that match `colorPrimary`, status/navigation bar colors.
+
+### C. Easy sign-in
+- [ ] **Google Sign-In component (one tap).** Android: Credential Manager `GetGoogleIdOption` with `GetSignInWithGoogleOption` fallback (button) and `SignOut`. Properties: `ServerClientId` (web client ID, not a secret), `FilterByAuthorizedAccounts`, `AutoSelectSingleAccount`. Events: `SignedIn(idToken, email, displayName, photoUrl)`, `Canceled`, `Failed(message)`. Blocks return `idToken` to send to a backend. Rules: never put the client secret in the app; verify the ID token on the server (Google tokeninfo or a backend library); emulator needs a test account. Needs the Google Play Services Auth AAR (same dependency pipeline as AdMob in Phase 5) and `INTERNET`.
+- [ ] **Google Sign-In on iOS.** `GIDSignIn` or ASWebAuthenticationSession; keep the same block names so projects work on both platforms. iOS also needs the reversed client ID URL scheme in Info.plist.
+- [ ] **Other sign-in providers in one place.** A `SignIn` component family: email/password (Firebase Auth or Supabase), anonymous guest with upgrade path, Sign in with Apple on iOS, passkeys from Phase 5 section 16, and biometric app lock (PIN/biometric unlock already in Phase 5 ideas). All return the same session model (`UserId`, `AuthToken`, `IsSignedIn`, events `SignedIn`/`SignedOut`/`Failed`).
+- [ ] **Secure token storage and session helper.** Pair with Phase 6 `SecureStorage` (Android Keystore / iOS Keychain): save the token, restore the session at `Screen.Initialize`, refresh when expired, sign out. Blocks: `Session.Restore`, `Session.RequireLogin`, `Session.SignOut`.
+- [ ] **Backend checklist in docs.** For every sign-in path, document: how to verify the token on the server, how to keep API keys out of the APK, Row Level Security (Supabase) or Security Rules (Firebase), and test steps.
+- [ ] **Templates.** Add starter templates for sign-in (Google one-tap + protected screen) and loading (skeleton + Web call with retry). Mark them as requiring the new components.
+
+### D. Order for Phase 10
+1. P1: Empty state view, Button loading state, Toast/Snackbar action, offline banner (small and work with current components).
+2. P1: Skeleton loader component with Web/CloudDB/Spreadsheet helpers; pull to refresh on `ListView`.
+3. P1: Splash screen component and Android 12+ theme support.
+4. P2: Google Sign-In component on Android (Credential Manager) and iOS, plus session/secure storage helper.
+5. P2: Email/password and guest upgrade flows on Firebase/Supabase; onboarding slides; sign-in and loading templates.
+
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
 2. Section 2 correctness items (zip slip, ReceiveBuildServlet, BuildServer defaults, SAX hardening, RestServlet expiry, Security.java parsing).

@@ -1,0 +1,57 @@
+diff --git a/appinventor/appengine/war/templates/MyToDoListComplete/MyToDoListComplete.json b/appinventor/appengine/war/templates/MyToDoListComplete/MyToDoListComplete.json
+new file mode 100644
+index 0000000..bcf6866
+--- /dev/null
++++ b/appinventor/appengine/war/templates/MyToDoListComplete/MyToDoListComplete.json
+@@ -0,0 +1 @@
++{"name": "MyToDoListComplete", "subtitle": "Keep track of your daily tasks (complete).", "description": "This is the complete My To-Do List app. Type a task and tap Add, tap a task to remove it, and your list is saved on the phone with TinyDB. Compare it with the MyToDoList starter file.", "screenshot": "../MyToDoList/screenshot.png", "thumbnail": "../MyToDoList/thumbnail.png", "version": "1.0.0", "updated": "2026-12-30", "languages": ["en"], "monetization": "none", "appTheme": "light", "level": "Beginner", "category": "Productivity", "minutes": 30, "tags": ["tasks", "lists"], "components": ["Button", "HorizontalArrangement", "Label", "ListView", "Notifier", "TextBox", "TinyDB"], "backend": "TinyDB", "variant": "Complete"}
+\ No newline at end of file
+diff --git a/appinventor/appengine/war/templates/MyToDoListComplete/MyToDoListComplete.zip b/appinventor/appengine/war/templates/MyToDoListComplete/MyToDoListComplete.zip
+new file mode 100644
+index 0000000000000000000000000000000000000000..e8490fd3355b416da998c6b9069b48e46a941b18
+GIT binary patch
+literal 2284
+zcmbVN4Kx#KAK&C_4O>1+bc-&EtBq(r(tMVWQNFs!Ov8NJW;PL9h!C1@6{DpQk&nU%
+zskGFwx5(9)5%Q56DQYHkci;Ct=RLP`-gDmfKF|4|-+7+%od54U=YM{`pDSvcq%r^i
+zkOiy*EBvOVa1w=*0Kg}00KiCmizO1n@Ub{NnLvVL!~F5MI5Ipc-jiTQa1M(h``Z$t
+zh><ul4(<_1!r}0Suz-m8MIT?nlsS|(;g1zj!R-Si$-L0gdcBtWdXX)2x}*YNojK^T
+zK=JFFecH*nLADEktgnsKejMj(f8q)^J0b6x>pQ~=;V0(|k!AgGK$EF&Xo$6Gl&%2Z
+zrov5q)+mx<j)TEvURuR5^V7OujO;x>qADo!MlyW|<r`1wZi?H`Gk^J(oPlQg!|-tR
+z(k_tH?EZ?lSI?e2>PmC5Ui;-^OFks{Bcsv8n|fjI7`3g@$2->z#$HUdlH`H)f=ABl
+zAri(*9T3U40d!$>XF$Z};D;7Pm*9q?y8L4$kQvEwi{(eV5S<s{%_<!%C0#}=jho|L
+zJL?NQuj*C-o;rHAIz-J(GpXTh;cZM;=a-rrsRI?RV}x;UFNly1v5hcowI60sj?m&B
+z&pP=8Tfi~^ki@3^cG^K-$o>Ur@WX=K{9V$BbnYi}ZJ`CEyz!d3>XDd1j^f@7pSQuN
+zP|8;|j|=hCOgFuIhq>|@b8$zq54KgmwRK=1%b}dfUHq!;g~13k=yZA1GWj*^Cl{;x
+zO;<6^Jl?t?OonVW>$I-&ehm?O<>QBubce_lWf|<Lm;oYYuJ-7Qr$%W~Cz`yWoP27T
+z<ZBDLS?J}N7YBBtB=S)rI09YOac$Si&1;J*?(|a-IuA{-M@|&(C}<l<GY)7yuS0SC
+zdR3DhO&T0bRG-tj_KqylvCFT^f~m5X)=@}nKf{Gi#EL_eBl4(OGW>B;bm>WiPgjAZ
+zlz{>jZ4)=1);3WKi15J2$25(F=2ZG3vx=ISn4ww2j9wg6rOB|q=fp;(K5W=Yy)r=C
+z`(oxAoxY9oW#f(#zxlcU;;>JYs;oH^TKxHY=uUlUIU8NudW!L_B<IKjimyhC^bIio
+z0Oo1Q-vG(Cn||YQ%vMVlBLzA7yV>`Jsi+s0g?zHd^O~khDLh_BiA>h|n<Q;Q<pcfz
+z8&q<8bSsDi$X+;*>Gs=g&U|);GPCgK$2J;Eic-ik(ge-Rc|>A=)$;zk5eHPps(fk}
+zFyTpj<Bmc><sG?=R^!hqn+?`9Kb&96Rnj;cq?W0XYS||54x`!b^Hk>w7?oxe&w>*U
+zy2h9ahHHzx`LorGLDPoi?~WKzAL#hlX|M7@myjA^9rZz%brJOdzi%Nty1z;}VssHu
+z_tcfi_{mu^l|B^D+FFIqug5JFzoN-vmK8uNgpTy9YeH=7qE$b#vz6vx^q|V*W#;K2
+zq=fXzy6NF_n(MZQ1EW3CZzR?ygcmln(VaydB)gOWWO{{S=G>IY`CD=t(^`D@dJjP{
+z=ch2Iol7HmBj{pQ4jwzU0dyo>L--qNOeW8A&HTQ(l*v<G?znE>+kfSdl?^ZS&}*_>
+zUuiUj=lLr{ZX;~V++pG#(IESxeA#C{yRP}t_t~!AH8kAs%C|{jLS!q%^lfd|{Ll=l
+zO2}xaq;!d>eiyTESD+oSdmh{}xZ>kJU!k35mv^o=-^P-gZ_@zNm5#(&z3a7z@9nTz
+z*dLKa&t555&2u{j-#kbCJ@;Ww(%N{($Pqg~%A1JedyO7$$hiK+<gUsa=hgrL03ET>
+z{T-8w35;TSpiZe9Lc8a@>MreZ>Ahq>FpjX3Jso!D2>5iGDLd|Z_VVa239Z^zTM091
+zXW<Pf`d0A9F-|!n{n7Hu)bEKzNb}5ZBH?c35{)p6d>7kUh*~S&Q;F`{Lezd+-Dx%V
+zT<xHSB@zGx^E)C^B~I4gvF<SmQ71dkGui2r=wT+C9h;#e1AG!L&{}-bXQDu6Rk6(O
+zU0JHb)-aPclMq~`ff5R?I`%~QsYpR+kR(v0iKZW1Bw&o{4_WubqqcA7fz6o$HRBIV
+zb~dNuj*$pVnOYR>;YtyzhnIU7tbE#cR^&<vCWonMZ5!S6M0k2m#;9TN`!Zux-2l<N
+z(nNi|`!Si8JEfxBc=TioXCJG0ODB%O<J-ZkZ}w=)n*OX5P~?O=9Qd9vt|Is-rC)UY
+ze*du6{v8==_LKYSgS=i&tD;!$OWSy8)(6d0h*G!4Mrk)jqN^|YKKj$}Dj%ef06J;x
+zB(&UZp5h!X;Bu>-?2ob9aqBMggTje`hKEx|&#U)39uGdoxTQ?*%R0UdIGI8SYHN?K
+zcAuR#SmM6LhAcz=I{B1OPh}b6Slbkrj=16p6nqF4A4DRA1rbSva9ki6{%?edk%%La
+z!*DUU9IgV;8k+iX)8GlRrz}Hh*BC2D;m|!nY0b!&mDOfRP}{m*QNx*Ev&Jal7rnnI
+zdY{vIqc+MPp6m7;67=(7sG>&4<GpH!@!EH{WO|c4d!afFcFWybyTOHa-!LoK)Q}t2
+z+lLN`tOHi6svm$n7Bu_H*|olC;w9+!Jr`)qb1i{ru(`>+Mrwh7^UaiKj#uspemQEa
+z7&8xaMFAz00slS0#lQULYEAwV{zjhvNbsY2{?#4;Xic6G>*@a`5Nqj2f**(UAA$+#
+Y|8-=pC@Jw<0AQPV?-WbDN9NDd9}Hj!Q~&?~
+
+literal 0
+HcmV?d00001
+
