@@ -1,0 +1,210 @@
+diff --git b/appinventor/components/src/com/google/appinventor/components/runtime/NetworkMonitor.java b/appinventor/components/src/com/google/appinventor/components/runtime/NetworkMonitor.java
+new file mode 100644
+index 0000000..8d1be96
+--- /dev/null
++++ b/appinventor/components/src/com/google/appinventor/components/runtime/NetworkMonitor.java
+@@ -0,0 +1,204 @@
++// -*- mode: java; c-basic-offset: 2; -*-
++// Copyright 2026 App Inventor-NEXT contributors
++// Released under the Apache License, Version 2.0
++// http://www.apache.org/licenses/LICENSE-2.0
++
++package com.google.appinventor.components.runtime;
++
++import android.content.Context;
++import android.net.ConnectivityManager;
++import android.net.Network;
++import android.net.NetworkCapabilities;
++import android.net.NetworkInfo;
++import android.os.Build;
++import android.util.Log;
++import com.google.appinventor.components.annotations.DesignerComponent;
++import com.google.appinventor.components.annotations.DesignerProperty;
++import com.google.appinventor.components.annotations.PropertyCategory;
++import com.google.appinventor.components.annotations.SimpleEvent;
++import com.google.appinventor.components.annotations.SimpleFunction;
++import com.google.appinventor.components.annotations.SimpleObject;
++import com.google.appinventor.components.annotations.SimpleProperty;
++import com.google.appinventor.components.annotations.UsesPermissions;
++import com.google.appinventor.components.common.ComponentCategory;
++import com.google.appinventor.components.common.PropertyTypeConstants;
++
++/**
++ * A non-visible component that watches the network connection of the phone and fires events when
++ * the phone goes offline or comes back online.
++ */
++@DesignerComponent(version = 1,
++    nonVisible = true,
++    description = "Watches the network connection of the phone and fires Online and Offline "
++        + "events. Use it to show or hide an offline banner or to warn the user.",
++    category = ComponentCategory.CONNECTIVITY,
++    iconName = "images/phoneip.png")
++@SimpleObject
++@UsesPermissions(permissionNames = "android.permission.ACCESS_NETWORK_STATE")
++public final class NetworkMonitor extends AndroidNonvisibleComponent implements OnDestroyListener {
++
++  private static final String LOG_TAG = "NetworkMonitor";
++
++  private final ConnectivityManager connectivityManager;
++  private ConnectivityManager.NetworkCallback callback;
++  private boolean enabled;
++  private boolean lastOnline;
++
++  /**
++   * Creates a new NetworkMonitor component.
++   *
++   * @param container  container, the form that holds this component
++   */
++  public NetworkMonitor(ComponentContainer container) {
++    super(container.$form());
++    connectivityManager =
++        (ConnectivityManager) container.$context().getSystemService(Context.CONNECTIVITY_SERVICE);
++    lastOnline = isOnlineNow();
++    form.registerForOnDestroy(this);
++    Enabled(true);
++  }
++
++  /**
++   * Returns `true`{:.logic.block} if the phone has an internet connection right now.
++   *
++   * @return  {@code true} if the phone is online, {@code false} otherwise
++   */
++  @SimpleFunction(description = "Returns true when the phone has an internet connection now.")
++  public boolean IsOnline() {
++    return isOnlineNow();
++  }
++
++  /**
++   * Returns `true`{:.logic.block} if the monitor is listening for network changes.
++   *
++   * @return  {@code true} if monitoring is on, {@code false} otherwise
++   */
++  @SimpleProperty(
++      category = PropertyCategory.BEHAVIOR,
++      description = "If true, the monitor fires Online and Offline events when the connection "
++          + "changes.")
++  public boolean Enabled() {
++    return enabled;
++  }
++
++  /**
++   * Turns the network monitoring on or off. When it is on, the component fires
++   * {@link #Online()} and {@link #Offline()} events when the connection changes.
++   *
++   * @param value  {@code true} to turn monitoring on, {@code false} to turn it off
++   */
++  @DesignerProperty(editorType = PropertyTypeConstants.PROPERTY_TYPE_BOOLEAN,
++      defaultValue = "True")
++  @SimpleProperty
++  public void Enabled(boolean value) {
++    enabled = value;
++    if (value) {
++      startMonitoring();
++    } else {
++      stopMonitoring();
++    }
++  }
++
++  private boolean isOnlineNow() {
++    if (connectivityManager == null) {
++      return false;
++    }
++    try {
++      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
++        Network network = connectivityManager.getActiveNetwork();
++        if (network == null) {
++          return false;
++        }
++        NetworkCapabilities capabilities = connectivityManager.getNetworkCapabilities(network);
++        return capabilities != null
++            && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
++      }
++      @SuppressWarnings("deprecation")
++      NetworkInfo info = connectivityManager.getActiveNetworkInfo();
++      return info != null && info.isConnected();
++    } catch (SecurityException e) {
++      Log.w(LOG_TAG, "No permission to read the network state", e);
++      return false;
++    }
++  }
++
++  private void startMonitoring() {
++    if (connectivityManager == null || callback != null) {
++      return;
++    }
++    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
++      // Older Android versions have no NetworkCallback. IsOnline() still works.
++      return;
++    }
++    callback = new ConnectivityManager.NetworkCallback() {
++      @Override
++      public void onAvailable(Network network) {
++        notifyChange();
++      }
++
++      @Override
++      public void onLost(Network network) {
++        notifyChange();
++      }
++    };
++    try {
++      connectivityManager.registerDefaultNetworkCallback(callback);
++    } catch (RuntimeException e) {
++      Log.w(LOG_TAG, "Unable to register the network callback", e);
++      callback = null;
++    }
++  }
++
++  private void stopMonitoring() {
++    if (callback != null && connectivityManager != null) {
++      try {
++        connectivityManager.unregisterNetworkCallback(callback);
++      } catch (IllegalArgumentException e) {
++        Log.w(LOG_TAG, "Network callback was not registered", e);
++      }
++    }
++    callback = null;
++  }
++
++  private synchronized void notifyChange() {
++    final boolean nowOnline = isOnlineNow();
++    if (nowOnline == lastOnline) {
++      return;
++    }
++    lastOnline = nowOnline;
++    form.runOnUiThread(new Runnable() {
++      @Override
++      public void run() {
++        if (!enabled) {
++          return;
++        }
++        if (nowOnline) {
++          Online();
++        } else {
++          Offline();
++        }
++      }
++    });
++  }
++
++  /**
++   * Indicates that the phone now has an internet connection.
++   */
++  @SimpleEvent(description = "The phone now has an internet connection.")
++  public void Online() {
++    EventDispatcher.dispatchEvent(this, "Online");
++  }
++
++  /**
++   * Indicates that the phone lost its internet connection.
++   */
++  @SimpleEvent(description = "The phone lost its internet connection.")
++  public void Offline() {
++    EventDispatcher.dispatchEvent(this, "Offline");
++  }
++
++  @Override
++  public void onDestroy() {
++    stopMonitoring();
++  }
++}
