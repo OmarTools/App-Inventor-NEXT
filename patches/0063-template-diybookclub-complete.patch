@@ -1,0 +1,59 @@
+diff --git a/appinventor/appengine/war/templates/DIYBookClubComplete/DIYBookClubComplete.json b/appinventor/appengine/war/templates/DIYBookClubComplete/DIYBookClubComplete.json
+new file mode 100644
+index 0000000..33133dc
+--- /dev/null
++++ b/appinventor/appengine/war/templates/DIYBookClubComplete/DIYBookClubComplete.json
+@@ -0,0 +1 @@
++{"name": "DIYBookClubComplete", "subtitle": "Write and share book reviews (complete).", "description": "This is the complete DIY Book Club app. Type a book title and a short review, tap Post review, and your reviews are saved on the phone with TinyDB. Tap a review to remove it. Compare it with the DIYBookClub starter file.", "screenshot": "../DIYBookClub/screenshot.png", "thumbnail": "../DIYBookClub/thumbnail.png", "version": "1.0.0", "updated": "2026-12-31", "languages": ["en"], "monetization": "none", "appTheme": "light", "level": "Beginner", "category": "Reading", "minutes": 30, "tags": ["books", "reviews"], "components": ["Button", "Label", "ListView", "Notifier", "TextBox", "TinyDB"], "backend": "TinyDB", "variant": "Complete"}
+\ No newline at end of file
+diff --git a/appinventor/appengine/war/templates/DIYBookClubComplete/DIYBookClubComplete.zip b/appinventor/appengine/war/templates/DIYBookClubComplete/DIYBookClubComplete.zip
+new file mode 100644
+index 0000000000000000000000000000000000000000..36c09c60d4a0ead3e37a12775a986341c1d79e48
+GIT binary patch
+literal 2382
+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
+P?--63&oS!)z?0KIR5n57
+
+literal 0
+HcmV?d00001
+

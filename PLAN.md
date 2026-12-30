@@ -1080,6 +1080,14 @@ Patch: `patches/0062-template-mytodolist-complete.patch` (applies cleanly with `
 - [x] Checks run: `python mcp/appinventor_mcp.py --root <extracted templates> --check-templates` checked 16 templates with 0 failures; `MyToDoList` and `MyToDoListComplete` both report `ok: true` and no issues; the `.bky` parses as XML with 59 blocks and 59 unique ids; the `.scm` `$JSON` parses; `git apply --check` on patch 62 (pass).
 - [ ] Not run: `ant package` on the source tree, a live gallery/APK build of `MyToDoListComplete`, and a new release zip. The `HorizontalArrangement` widths (`-2`) are a layout guess and should be checked on a phone screen.
 
+### 109. DIYBookClubComplete template
+Patch: `patches/0063-template-diybookclub-complete.patch` (applies cleanly with `git apply --check` on an empty templates folder).
+- [x] Added `DIYBookClubComplete` as the Complete partner of the `DIYBookClub` starter. The starter was an empty screen, so the Complete version has its own simple UI: title label, book title text box, multi-line review text box, Post review button, reviews `ListView`, Clear all button, `Notifier`, and a `TinyDB` with namespace `DIYBookClub`.
+- [x] Blocks (65 blocks, unique ids): `Screen1.Initialize` loads saved reviews with `TinyDB1.GetValue("reviews", [])`; `AddButton.Click` asks for a title and for a review text, joins them as "title - review" with `text_join` (3 items), adds the review, saves it, updates the list, clears both text boxes, and shows a message; `ReviewsListView.AfterPicking` removes the tapped review, saves it, updates the list, and shows a message; `ClearButton.Click` clears all reviews when the list has more than 0 items, or says there is nothing to clear.
+- [x] Metadata: category `Reading`, level `Beginner`, 30 minutes, tags `books` and `reviews`, backend `TinyDB`, components `Button`, `Label`, `ListView`, `Notifier`, `TextBox`, `TinyDB`, `variant` `Complete`, and relative screenshot/thumbnail links to `../DIYBookClub/`.
+- [x] Checks run: `python mcp/appinventor_mcp.py --root <extracted templates> --check-templates` checked 15 templates with 0 failures; `DIYBookClub` and `DIYBookClubComplete` both report `ok: true` and no issues; the `.bky` parses as XML with 65 blocks and 65 unique ids; the `.scm` `$JSON` parses; `git apply --check` on patch 63 (pass).
+- [ ] Not run: `ant package` on the source tree, a live gallery/APK build of `DIYBookClubComplete`, and a new release zip. The layout widths and the 120 px review box height are guesses and need a check on a phone screen.
+
 ## Phase 10 - Ideas for proper apps: loading, splash, sign-in (backlog, from user request 2026-12-30)
 
 Goal: list the small pieces that turn a demo into a proper app: loading placeholders, launch screens, and easy sign-in. These build on Phase 4 (UI), Phase 5 section 14-16 (auth, services), and Phase 6 section 21 (backend). They are ideas, not implemented yet.
