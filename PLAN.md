@@ -1096,6 +1096,15 @@ Patch: `patches/0063-template-diybookclub-complete.patch` (applies cleanly with 
 - [x] Pushed the repository commits to GitHub and published release `v0.1.4` with the 4 assets (local zip, launcher exe, MCP exe, patches zip). Added a note to the `v0.1.3` release that points to `v0.1.4`.
 - [ ] Not run: a live browser test of the two new Complete templates in the editor, an APK build of them, or a test on a second PC. The source tree is still missing, so the WAR was updated directly instead of with `ant package`.
 
+### 111. MoodRingComplete template and release v0.1.5
+Patch: `patches/0064-template-moodring-complete.patch` (applies cleanly with `git apply --check` on an empty templates folder).
+- [x] Added `MoodRingComplete` as the Complete partner of the `MoodRing` starter. It uses the starter look with the three mood buttons and the three picture assets (`angry.png`, `happys.png`, `sad.png`) copied into the zip `assets/` folder, and adds a Reset counts button, a `Notifier`, and a `TinyDB` with namespace `MoodRing`.
+- [x] Blocks (79 blocks, unique ids): `Screen1.Initialize` loads the saved happy, angry, and sad counts with `TinyDB1.GetValue(tag, 0)` and shows them in the three labels; each mood button adds 1 with `math_add`, saves the new count, and updates its label; `ResetButton.Click` sets all three counts and labels to 0, saves them, and shows a message.
+- [x] Metadata: category `Health`, level `Beginner`, 25 minutes, tags `mood`, `wellbeing`, `emojis`, backend `TinyDB`, components `Button`, `HorizontalArrangement`, `Label`, `Notifier`, `TinyDB`, `variant` `Complete`, and relative screenshot/thumbnail links to `../MoodRing/`.
+- [x] Checks run: `python mcp/appinventor_mcp.py --root <extracted templates> --check-templates` checked 17 templates, 0 failures; `MoodRing` and `MoodRingComplete` both report `ok: true` and no issues; the `.bky` parses as XML with 79 blocks and 79 unique ids and events on `Screen1`, the three mood buttons, and the reset button; `git apply --check` on patch 64 (pass).
+- [x] Added `MoodRingComplete` to the local WAR (17 template folders) and rebuilt the release zip (406.5 MB, 2,202 files). Fresh extraction test of the final zip: `AppInventor-NEXT.exe --check` exit 0, HTTP 200, PostgreSQL stopped cleanly; the WAR inside the extracted zip has `MoodRingComplete`. Built `AppInventor-NEXT-v0.1.5-patches.zip` (64 patches). Pushed commits and published release `v0.1.5` with the 4 assets; added a note to `v0.1.4` that points to `v0.1.5`.
+- [ ] Not run: a live browser test of `MoodRingComplete` in the editor, an APK build, or a phone screen check.
+
 ## Phase 10 - Ideas for proper apps: loading, splash, sign-in (backlog, from user request 2026-12-30)
 
 Goal: list the small pieces that turn a demo into a proper app: loading placeholders, launch screens, and easy sign-in. These build on Phase 4 (UI), Phase 5 section 14-16 (auth, services), and Phase 6 section 21 (backend). They are ideas, not implemented yet.
