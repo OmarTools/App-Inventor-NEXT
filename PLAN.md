@@ -1064,6 +1064,14 @@ Patch: `patches/0060-variant-labels-moodring-dontgetfaked.patch` (`git apply --c
 - [x] Published release `v0.1.3` at https://github.com/OmarTools/App-Inventor-NEXT/releases/tag/v0.1.3 with the new zip (426,021,173 bytes), launcher exe, MCP exe, and 60-patch bundle. GitHub reports all four assets uploaded. Added a note to the `v0.1.2` release that points to `v0.1.3`.
 - [ ] Still open: Complete partner variants for the other starters, commercial template folders, running template checks in CI on the real source, and a build for every template.
 
+### 107. SoundLibraryComplete template
+Patch: `patches/0061-template-soundlibrary-complete.patch` (applies cleanly with `git apply --check` on an empty templates folder).
+- [x] Added `SoundLibraryComplete` as the Complete partner of the `SoundLibrary` starter. Metadata: category `Music`, level `Beginner`, 30 minutes, tags `sound` and `recording`, backend `TinyDB`, components `Button`, `CheckBox`, `HorizontalArrangement`, `Label`, `ListView`, `Player`, `SoundRecorder`, `TextBox`, `TinyDB`, and `variant` `Complete`. The screenshot and thumbnail links point to `../SoundLibrary/`.
+- [x] The zip contains `youngandroidproject/project.properties` (`main=appinventor.ai_bart.SoundLibrary_Complete.Screen1`, `name=SoundLibrary_Complete`), `Screen1.scm`, and `Screen1.bky`. The blocks cover recording with a title, saving to TinyDB, playing, looping, and erasing: 8 component events, 16 method calls, 19 property blocks, 5 `controls_if`, and list and text helpers.
+- [x] The template folder was already present in the local WAR (`appinventor.war`, 2026-12-30) in the portable folder `C:/Users/aottw/Downloads/AppInventor-NEXT-Local`; this patch saves it in the repository so the source tree can get it.
+- [x] Checks run: `python mcp/appinventor_mcp.py --root <extracted templates> --check-templates` reports `SoundLibrary` and `SoundLibraryComplete` with `"ok": true`; `git apply --check` on patch 61 (pass). The JSON has all required metadata fields and relative image links.
+- [ ] Not run: `ant package` with the patch applied on the source tree (the source tree is no longer on this machine), a live gallery/APK build of `SoundLibraryComplete`, and a new release zip. The WAR in the portable folder already contains the folder.
+
 ## Suggested fix order
 1. Section 1 and 6 security items (CORS, open redirect, cookie flags, TokenAuth secrets, aiStarter injection, BuildOutputServlet timeout/escaping).
 2. Section 2 correctness items (zip slip, ReceiveBuildServlet, BuildServer defaults, SAX hardening, RestServlet expiry, Security.java parsing).
