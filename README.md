@@ -6,9 +6,9 @@
   <a href="https://github.com/OmarTools/App-Inventor-NEXT/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/OmarTools/App-Inventor-NEXT?style=for-the-badge&color=6366f1&labelColor=0b1026"></a>
   <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/License-Apache_2.0-22d3ee?style=for-the-badge&labelColor=0b1026"></a>
   <img alt="Platform: Windows x64" src="https://img.shields.io/badge/Platform-Windows_x64-22d3ee?style=for-the-badge&labelColor=0b1026">
-  <img alt="Templates: 13" src="https://img.shields.io/badge/Templates-18-8b5cf6?style=for-the-badge&labelColor=0b1026">
+  <img alt="Templates: 13" src="https://img.shields.io/badge/Templates-19-8b5cf6?style=for-the-badge&labelColor=0b1026">
   <img alt="MCP server 0.13.0" src="https://img.shields.io/badge/MCP-0.13.0-8b5cf6?style=for-the-badge&labelColor=0b1026">
-  <img alt="Patches: 60" src="https://img.shields.io/badge/Patches-65-ec4899?style=for-the-badge&labelColor=0b1026">
+  <img alt="Patches: 60" src="https://img.shields.io/badge/Patches-66-ec4899?style=for-the-badge&labelColor=0b1026">
 </p>
 
 <h1 align="center">Build apps with blocks. Run the editor on your PC.</h1>
@@ -33,10 +33,10 @@ The release includes:
 
 | Download | Size | What it is |
 |---|---|---|
-| `AppInventor-NEXT-Local-Windows.zip` | 406 MB | Full local editor: Jetty, PostgreSQL, Java 21 runtime, buildserver, launcher, 18 templates |
+| `AppInventor-NEXT-Local-Windows.zip` | 406 MB | Full local editor: Jetty, PostgreSQL, Java 21 runtime, buildserver, launcher, 19 templates |
 | `AppInventor-NEXT.exe` | 9.2 MB | Launcher only, for a portable folder that is already set up |
 | `AppInventorNEXT-MCP.exe` | 9.3 MB | One-file MCP server for AI coding tools |
-| `AppInventor-NEXT-v0.1.6-patches.zip` | 24 MB | All 65 patches for the upstream source tree |
+| `AppInventor-NEXT-v0.1.7-patches.zip` | 24 MB | All 66 patches for the upstream source tree |
 
 ### Run it
 
@@ -58,9 +58,9 @@ Keep the console window open. Press `Ctrl+C` to stop the server.
 
 - **Designer and Blocks editor** — the full App Inventor GWT client, loaded from a local server.
 - **Android builds** — build an APK from the Build menu. The editor receives progress and the signed APK.
-- **18 built-in templates** — with categories, search, badges, previews, Starter/Complete labels on every template, and working **Use template**.
+- **19 built-in templates** — with categories, search, badges, previews, Starter/Complete labels on every template, and working **Use template**.
 - **Starter and Complete pairs** — HelloPurr / HelloPurrStarter and HelloCodi / HelloCodiComplete.
-- **Hardened server and buildserver** — 65 patches for URL fetching, uploads, cookies, build callbacks, dependencies, logging, and more.
+- **Hardened server and buildserver** — 66 patches for URL fetching, uploads, cookies, build callbacks, dependencies, logging, and more.
 - **MCP server** — gives AI coding tools grounded facts about components, blocks, docs, templates, and `.aia` files.
 
 ## MCP server
@@ -89,7 +89,7 @@ See [mcp/README.md](mcp/README.md) for client setup and all tools.
 
 ## Templates
 
-The gallery has 18 built-in templates in these categories: Getting started, Reading, Media literacy, Civics, Health, Productivity, AI, Photo, Music, and Language.
+The gallery has 19 built-in templates in these categories: Getting started, Reading, Media literacy, Civics, Health, Productivity, AI, Photo, Music, and Language.
 
 - **Starter** templates give ready UI and media with empty events to fill in.
 - **Complete** templates are working apps.
