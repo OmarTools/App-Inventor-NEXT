@@ -1134,6 +1134,14 @@ Patch: `patches/0067-template-budget-tracker.patch` (applies cleanly with `git a
 - [x] Added `BudgetTracker` to the local WAR (20 template folders) and rebuilt the release zip (406.6 MB, 2,202 files). Fresh extraction test of the final zip: `AppInventor-NEXT.exe --check` exit 0, HTTP 200, PostgreSQL stopped cleanly; the WAR in the extracted zip has `BudgetTracker`. Built `AppInventor-NEXT-v0.1.8-patches.zip` (67 patches). Pushed commits and published release `v0.1.8` with the 4 assets; added a note to `v0.1.7` that points to `v0.1.8`.
 - [ ] Not run: a live browser test of `BudgetTracker`, an APK build, or a phone screen check. Typing a non-number in the amount box is not checked (`math_add` will treat it as 0 or error); a number check should be added with the Text helpers from Phase 3.
 
+### 115. Find the source tree again, sync template patches, full component tests
+- [x] Found the upstream source tree at `C:\Users\aottw\Downloads\appinventor-sources-master\appinventor-sources-master` (the `appinventor` folder is one level deeper than the path used in earlier checks). It has patches 1-60 applied and the templates folder held 14 templates (it had `SoundLibraryComplete` but not the four later Complete partners).
+- [x] Applied `patches/0062`, `0063`, `0064`, `0065`, `0066`, and `0067` to the source tree with `git apply --check` and `git apply` (all clean). The source templates folder now has 20 templates, and `python mcp/appinventor_mcp.py --root <source>/appinventor --check-templates` reports 20 templates with no failures.
+- [x] `ant` was not installed on this machine. Downloaded Apache Ant 1.10.15 (zip) to `%TEMP%\ant` and ran it from there. The Android SDK is at `C:\Users\aottw\AppData\Local\Android\Sdk`; the build uses the bundled `appinventor/lib/android/android-36/android.jar`.
+- [x] Ran the full component tests: `%TEMP%\ant\apache-ant-1.10.15\bin\ant -Dskip.ios=true tests` in `appinventor\components`. Result: 62 test classes, 1292 tests, 16 failures, 71 errors, 0 skipped, `BUILD SUCCESSFUL`, 10 min 49 s. This completes the open item from section 103 (the earlier run timed out after 25 classes).
+- [x] All failures and errors are Windows/JDK environment issues in 9 classes, none in the changed templates or MCP code: `DataFileTest`, `FileTest`, `FileReplTest`, `FileUtilTest` (Windows `file:///C:/` paths and `URI has an authority component`), `ReplFormTest` (`file://C:\...` URI authority), `GeoJSONUtilTest` and `MapTest` (same URI issue), `MediaUtilTest` (expects `/sdcard/`, gets `C:\sdcard\`), `ClockTest` (JDK 21 uses a narrow no-break space before AM/PM). Other 53 classes passed fully (for example all annotation, Yail, GeoJSON model, chart, and property tests). No regression check against an unpatched tree was run.
+- [ ] Not done: full `ant` WAR build from the source tree, component test fixes for Windows paths, and Phase 10 runtime components (empty state, button loading state, skeleton loader, etc.).
+
 ## Phase 10 - Ideas for proper apps: loading, splash, sign-in (backlog, from user request 2026-12-30)
 
 Goal: list the small pieces that turn a demo into a proper app: loading placeholders, launch screens, and easy sign-in. These build on Phase 4 (UI), Phase 5 section 14-16 (auth, services), and Phase 6 section 21 (backend). They are ideas, not implemented yet.
@@ -1174,6 +1182,6 @@ Goal: list the small pieces that turn a demo into a proper app: loading placehol
 5. Section 4 CI, test, and doc items.
 
 ## Notes
-- `appinventor-sources-master` has no `.git` directory. Git commands fail.
-- Phases 1-8 come from reading source; no full build or test was run. Phase 9 ran only isolated `javac` checks for two changed classes, the MCP Python tests, template validation, and patch apply check. The full `ant` build is still not run.
+- `appinventor-sources-master` has no `.git` directory. Git commands fail. The tree is at `C:\Users\aottw\Downloads\appinventor-sources-master\appinventor-sources-master` and has patches 1-67 applied (section 115).
+- Phases 1-8 come from reading source; no full `ant` build was run. Phase 9 ran isolated `javac` checks for two changed classes, MCP Python tests, template validation, and patch apply checks. Section 103 ran buildserver/appengine `ant` tests, and section 115 ran the full components test set (1292 tests; failures are Windows/JDK environment issues). The full `ant` WAR build is still not run.
 - Phase 4 focuses on the look of apps built with App Inventor. The App Inventor web editor itself already has a newer "neo" style and a dark mode (`darkNeo.css`, `DarkModeImagesNeo.java`).
