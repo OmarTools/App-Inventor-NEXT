@@ -1088,6 +1088,14 @@ Patch: `patches/0063-template-diybookclub-complete.patch` (applies cleanly with 
 - [x] Checks run: `python mcp/appinventor_mcp.py --root <extracted templates> --check-templates` checked 15 templates with 0 failures; `DIYBookClub` and `DIYBookClubComplete` both report `ok: true` and no issues; the `.bky` parses as XML with 65 blocks and 65 unique ids; the `.scm` `$JSON` parses; `git apply --check` on patch 63 (pass).
 - [ ] Not run: `ant package` on the source tree, a live gallery/APK build of `DIYBookClubComplete`, and a new release zip. The layout widths and the 120 px review box height are guesses and need a check on a phone screen.
 
+### 110. Release v0.1.4 with 16 templates and 63 patches
+- [x] Added `templates/MyToDoListComplete/` (2 files) and `templates/DIYBookClubComplete/` (2 files) from patches 62 and 63 to the local `appinventor.war` in the portable folder, next to `SoundLibraryComplete` which was already inside. The WAR now has 16 template folders. A backup of the old WAR was made before the change.
+- [x] Extracted all templates from the updated WAR and ran `python mcp/appinventor_mcp.py --check-templates`: 16 templates, 0 not ok.
+- [x] Built the new release zip with `tools/package_local_release.py` (406.4 MB, 2,202 files). Fresh extraction test of the final zip: `AppInventor-NEXT.exe --check` created the four keys and the database, returned `GET http://localhost:8888/ -> HTTP 200`, stopped PostgreSQL cleanly, exit 0.
+- [x] Built `AppInventor-NEXT-v0.1.4-patches.zip` (25,187,896 bytes) with all 63 patches under `patches/`.
+- [x] Pushed the repository commits to GitHub and published release `v0.1.4` with the 4 assets (local zip, launcher exe, MCP exe, patches zip). Added a note to the `v0.1.3` release that points to `v0.1.4`.
+- [ ] Not run: a live browser test of the two new Complete templates in the editor, an APK build of them, or a test on a second PC. The source tree is still missing, so the WAR was updated directly instead of with `ant package`.
+
 ## Phase 10 - Ideas for proper apps: loading, splash, sign-in (backlog, from user request 2026-12-30)
 
 Goal: list the small pieces that turn a demo into a proper app: loading placeholders, launch screens, and easy sign-in. These build on Phase 4 (UI), Phase 5 section 14-16 (auth, services), and Phase 6 section 21 (backend). They are ideas, not implemented yet.

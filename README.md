@@ -33,10 +33,10 @@ The release includes:
 
 | Download | Size | What it is |
 |---|---|---|
-| `AppInventor-NEXT-Local-Windows.zip` | 406 MB | Full local editor: Jetty, PostgreSQL, Java 21 runtime, buildserver, launcher, 13 templates |
+| `AppInventor-NEXT-Local-Windows.zip` | 406 MB | Full local editor: Jetty, PostgreSQL, Java 21 runtime, buildserver, launcher, 16 templates |
 | `AppInventor-NEXT.exe` | 9.2 MB | Launcher only, for a portable folder that is already set up |
 | `AppInventorNEXT-MCP.exe` | 9.3 MB | One-file MCP server for AI coding tools |
-| `AppInventor-NEXT-v0.1.3-patches.zip` | 24 MB | All 60 patches for the upstream source tree |
+| `AppInventor-NEXT-v0.1.4-patches.zip` | 24 MB | All 63 patches for the upstream source tree |
 
 ### Run it
 
