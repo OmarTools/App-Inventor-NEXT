@@ -1,0 +1,59 @@
+diff --git a/appinventor/components/src/com/google/appinventor/components/runtime/ButtonBase.java b/appinventor/components/src/com/google/appinventor/components/runtime/ButtonBase.java
+index 94badf9..3b61bf6 100644
+--- a/appinventor/components/src/com/google/appinventor/components/runtime/ButtonBase.java
++++ b/appinventor/components/src/com/google/appinventor/components/runtime/ButtonBase.java
+@@ -85,6 +85,8 @@ public abstract class ButtonBase extends TouchComponent<android.widget.Button>
+   // Backing for text color
+   private int textColor;
+ 
++  // Backing for the loading state
++  private boolean loading;
+ 
+   // Backing for button shape
+   private int shape;
+@@ -155,6 +157,7 @@ public abstract class ButtonBase extends TouchComponent<android.widget.Button>
+     Text("");
+     TextColor(Component.COLOR_DEFAULT);
+     Shape(Component.BUTTON_SHAPE_DEFAULT);
++    Loading(false);
+   }
+ 
+   public void Initialize(){
+@@ -593,6 +596,37 @@ public abstract class ButtonBase extends TouchComponent<android.widget.Button>
+     }
+   }
+ 
++  /**
++   * Returns `true`{:.logic.block} if the `%type%` is in the loading state. While loading, the
++   * `%type%` is disabled and dimmed, so a second tap cannot start the same action again.
++   *
++   * @return  {@code true} if the button is loading, {@code false} otherwise
++   */
++  @SimpleProperty(
++      category = PropertyCategory.BEHAVIOR,
++      description = "If true, the %type% is disabled and dimmed while work is in progress.")
++  public boolean Loading() {
++    return loading;
++  }
++
++  /**
++   * Sets the loading state of the `%type%`. Set to `true`{:.logic.block} before a slow action
++   * (a sign-in or a save) starts, then set it back to `false`{:.logic.block} when the action
++   * finishes, for example in the `GotText` block or in an error handler. While it is
++   * `true`{:.logic.block}, taps are ignored and the `%type%` is dimmed, so users cannot submit
++   * twice.
++   *
++   * @param value  {@code true} to turn loading on, {@code false} to turn it off
++   */
++  @DesignerProperty(editorType = PropertyTypeConstants.PROPERTY_TYPE_BOOLEAN,
++      defaultValue = "False")
++  @SimpleProperty
++  public void Loading(boolean value) {
++    this.loading = value;
++    view.setEnabled(!value);
++    view.setAlpha(value ? 0.5f : 1.0f);
++  }
++
+   public abstract void click();
+ 
+   // Override this if your component actually will consume a long
