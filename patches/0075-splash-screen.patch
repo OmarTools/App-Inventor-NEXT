@@ -1,0 +1,203 @@
+diff --git b/appinventor/components/src/com/google/appinventor/components/runtime/Splash.java b/appinventor/components/src/com/google/appinventor/components/runtime/Splash.java
+new file mode 100644
+index 0000000..754d298
+--- /dev/null
++++ b/appinventor/components/src/com/google/appinventor/components/runtime/Splash.java
+@@ -0,0 +1,197 @@
++// -*- mode: java; c-basic-offset: 2; -*-
++// Copyright 2026 App Inventor-NEXT contributors
++// Released under the Apache License, Version 2.0
++// http://www.apache.org/licenses/LICENSE-2.0
++
++package com.google.appinventor.components.runtime;
++
++import android.app.Activity;
++import android.graphics.Color;
++import android.graphics.Typeface;
++import android.graphics.drawable.Drawable;
++import android.os.Handler;
++import android.util.Log;
++import android.view.Gravity;
++import android.view.View;
++import android.view.ViewGroup;
++import android.widget.FrameLayout;
++import android.widget.ImageView;
++import android.widget.LinearLayout;
++import android.widget.TextView;
++import com.google.appinventor.components.annotations.DesignerComponent;
++import com.google.appinventor.components.annotations.IsColor;
++import com.google.appinventor.components.annotations.SimpleFunction;
++import com.google.appinventor.components.annotations.SimpleObject;
++import com.google.appinventor.components.common.ComponentCategory;
++import com.google.appinventor.components.runtime.util.MediaUtil;
++import java.io.IOException;
++
++/**
++ * A full screen splash screen that covers the app while it starts.
++ *
++ * <p>Call `Show` at the start of the first screen (or before a slow login), then call `Done` when
++ * your data or login is ready. The splash hides by itself after a minimum time when you do not
++ * set `keepUntilReady`. It does not change the Android 12+ system splash theme.
++ */
++@DesignerComponent(version = 1,
++    nonVisible = true,
++    description = "A full screen splash screen with a logo and a background color. Show it while "
++        + "the app starts or while data loads, then call Done when it is ready.",
++    category = ComponentCategory.USERINTERFACE,
++    iconName = "images/notifier.png")
++@SimpleObject
++public final class Splash extends AndroidNonvisibleComponent implements OnDestroyListener {
++
++  private static final String LOG_TAG = "Splash";
++
++  private final Activity activity;
++  private final Handler handler;
++  private FrameLayout overlay;
++
++  private final Runnable autoHide = new Runnable() {
++    @Override
++    public void run() {
++      hideSplash();
++    }
++  };
++
++  /**
++   * Creates a new Splash component.
++   *
++   * @param container  container, the component will be placed in
++   */
++  public Splash(ComponentContainer container) {
++    super(container.$form());
++    activity = container.$context();
++    handler = new Handler();
++    form.registerForOnDestroy(this);
++  }
++
++  /**
++   * Shows a full screen splash screen. The splash covers the app and blocks taps until it hides.
++   * When `keepUntilReady` is false, the splash hides by itself after `minimumMillis`. When it is
++   * true, call `Done` to hide it.
++   *
++   * @param logoAsset  name of an asset image to show in the middle, or empty for the app icon
++   * @param backgroundColor  background color of the splash
++   * @param minimumMillis  minimum time to show the splash, in milliseconds
++   * @param keepUntilReady  true to wait for the Done block, false to hide after minimumMillis
++   */
++  @SimpleFunction(description = "Shows a full screen splash screen with a logo and a background "
++      + "color. Leave the logo empty to show the app icon. If keepUntilReady is false, the splash "
++      + "hides by itself after minimumMillis. If it is true, call Done to hide it.")
++  public void Show(final String logoAsset, @IsColor final int backgroundColor,
++      final int minimumMillis, final boolean keepUntilReady) {
++    handler.post(new Runnable() {
++      @Override
++      public void run() {
++        showSplashNow(logoAsset, backgroundColor, minimumMillis, keepUntilReady);
++      }
++    });
++  }
++
++  /**
++   * Hides the splash screen shown by `Show`. Call it when your data or login is ready.
++   */
++  @SimpleFunction(description = "Hides the splash screen shown by Show. Call it when your data "
++      + "or login is ready.")
++  public void Done() {
++    handler.post(new Runnable() {
++      @Override
++      public void run() {
++        hideSplash();
++      }
++    });
++  }
++
++  private void showSplashNow(String logoAsset, int backgroundColor, int minimumMillis,
++      boolean keepUntilReady) {
++    hideSplash();
++    ViewGroup content = activity.findViewById(android.R.id.content);
++    if (content == null) {
++      return;
++    }
++    float density = activity.getResources().getDisplayMetrics().density;
++
++    FrameLayout root = new FrameLayout(activity);
++    root.setBackgroundColor(backgroundColor);
++    root.setClickable(true);
++
++    LinearLayout column = new LinearLayout(activity);
++    column.setOrientation(LinearLayout.VERTICAL);
++    column.setGravity(Gravity.CENTER_HORIZONTAL);
++    int pad = Math.round(32 * density);
++    column.setPadding(pad, pad, pad, pad);
++
++    ImageView image = new ImageView(activity);
++    image.setScaleType(ImageView.ScaleType.FIT_CENTER);
++    image.setImageDrawable(loadLogo(logoAsset));
++    column.addView(image, new LinearLayout.LayoutParams(Math.round(120 * density),
++        Math.round(120 * density)));
++
++    CharSequence appName = activity.getApplicationInfo().loadLabel(activity.getPackageManager());
++    if (appName != null && appName.length() > 0) {
++      TextView title = new TextView(activity);
++      title.setText(appName);
++      title.setTextSize(22);
++      title.setTypeface(Typeface.DEFAULT_BOLD);
++      title.setGravity(Gravity.CENTER_HORIZONTAL);
++      title.setTextColor(isLight(backgroundColor) ? Color.BLACK : Color.WHITE);
++      LinearLayout.LayoutParams titleParams =
++          new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
++              LinearLayout.LayoutParams.WRAP_CONTENT);
++      titleParams.topMargin = Math.round(16 * density);
++      column.addView(title, titleParams);
++    }
++
++    FrameLayout.LayoutParams columnParams =
++        new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
++            FrameLayout.LayoutParams.WRAP_CONTENT);
++    columnParams.gravity = Gravity.CENTER;
++    root.addView(column, columnParams);
++
++    content.addView(root, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
++        FrameLayout.LayoutParams.MATCH_PARENT));
++    overlay = root;
++
++    if (!keepUntilReady) {
++      handler.postDelayed(autoHide, Math.max(0, minimumMillis));
++    }
++  }
++
++  private Drawable loadLogo(String logoAsset) {
++    if (logoAsset != null && !logoAsset.isEmpty()) {
++      try {
++        Drawable drawable = MediaUtil.getDrawable(form, logoAsset);
++        if (drawable != null) {
++          return drawable;
++        }
++      } catch (IOException e) {
++        Log.w(LOG_TAG, "Unable to load splash logo: " + logoAsset, e);
++      }
++    }
++    return activity.getApplicationInfo().loadIcon(activity.getPackageManager());
++  }
++
++  private static boolean isLight(int color) {
++    double luminance =
++        (0.299 * Color.red(color) + 0.587 * Color.green(color) + 0.114 * Color.blue(color)) / 255;
++    return luminance > 0.6;
++  }
++
++  private void hideSplash() {
++    handler.removeCallbacks(autoHide);
++    if (overlay != null) {
++      ViewGroup parent = (ViewGroup) overlay.getParent();
++      if (parent != null) {
++        parent.removeView(overlay);
++      }
++      overlay = null;
++    }
++  }
++
++  @Override
++  public void onDestroy() {
++    hideSplash();
++  }
++}
