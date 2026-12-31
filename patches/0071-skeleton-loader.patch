@@ -1,0 +1,480 @@
+diff --git b/appinventor/appengine/src/com/google/appinventor/client/editor/simple/components/MockSkeletonLoader.java b/appinventor/appengine/src/com/google/appinventor/client/editor/simple/components/MockSkeletonLoader.java
+new file mode 100644
+index 0000000..6ac5dc5
+--- /dev/null
++++ b/appinventor/appengine/src/com/google/appinventor/client/editor/simple/components/MockSkeletonLoader.java
+@@ -0,0 +1,85 @@
++// -*- mode: java; c-basic-offset: 2; -*-
++// Copyright 2026 App Inventor-NEXT contributors
++// Released under the Apache License, Version 2.0
++// http://www.apache.org/licenses/LICENSE-2.0
++
++package com.google.appinventor.client.editor.simple.components;
++
++import com.google.appinventor.client.editor.simple.SimpleEditor;
++import com.google.gwt.user.client.ui.HTML;
++
++/**
++ * Mock SkeletonLoader component, used in the designer.
++ *
++ */
++public final class MockSkeletonLoader extends MockVisibleComponent {
++
++  /**
++   * Component type name.
++   */
++  public static final String TYPE = "SkeletonLoader";
++
++  private static final String PROPERTY_NAME_ROWS = "Rows";
++  private static final String PROPERTY_NAME_LINES = "Lines";
++
++  private final HTML panel;
++  private int rows = 3;
++  private int lines = 2;
++
++  public MockSkeletonLoader(SimpleEditor editor) {
++    super(editor, TYPE, images.label());
++    panel = new HTML();
++    panel.setStylePrimaryName("ode-SimpleMockComponent");
++    initComponent(panel);
++    refreshView();
++  }
++
++  private void refreshView() {
++    StringBuilder builder = new StringBuilder();
++    builder.append("<div style=\"padding:8px;\">");
++    for (int r = 0; r < rows; r++) {
++      builder.append("<div style=\"display:flex;margin-bottom:6px;\">");
++      builder.append("<div style=\"width:20px;height:20px;border-radius:10px;background:#e0e0e0;"
++          + "margin-right:6px;\"></div>");
++      builder.append("<div style=\"flex:1;\">");
++      for (int l = 0; l < lines; l++) {
++        int width = l == 0 ? 85 : (l == lines - 1 ? 55 : 70);
++        builder.append("<div style=\"height:7px;width:").append(width)
++            .append("%;border-radius:4px;background:#e0e0e0;margin-bottom:4px;\"></div>");
++      }
++      builder.append("</div></div>");
++    }
++    builder.append("</div>");
++    panel.setHTML(builder.toString());
++  }
++
++  @Override
++  public int getPreferredWidth() {
++    return 200;
++  }
++
++  @Override
++  public int getPreferredHeight() {
++    return 120;
++  }
++
++  @Override
++  public void onPropertyChange(String propertyName, String newValue) {
++    super.onPropertyChange(propertyName, newValue);
++    if (propertyName.equals(PROPERTY_NAME_ROWS)) {
++      try {
++        rows = Math.max(1, Math.min(20, Integer.parseInt(newValue)));
++      } catch (NumberFormatException e) {
++        rows = 3;
++      }
++      refreshView();
++    } else if (propertyName.equals(PROPERTY_NAME_LINES)) {
++      try {
++        lines = Math.max(1, Math.min(6, Integer.parseInt(newValue)));
++      } catch (NumberFormatException e) {
++        lines = 2;
++      }
++      refreshView();
++    }
++  }
++}
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/editor/simple/palette/BaseComponentFactory.java b/appinventor/appengine/src/com/google/appinventor/client/editor/simple/palette/BaseComponentFactory.java
+index af589ca..2138c0d 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/editor/simple/palette/BaseComponentFactory.java
++++ b/appinventor/appengine/src/com/google/appinventor/client/editor/simple/palette/BaseComponentFactory.java
+@@ -48,6 +48,7 @@ import com.google.appinventor.client.editor.simple.components.MockRadioButton;
+ import com.google.appinventor.client.editor.simple.components.MockRectangle;
+ import com.google.appinventor.client.editor.simple.components.MockScrollHorizontalArrangement;
+ import com.google.appinventor.client.editor.simple.components.MockScrollVerticalArrangement;
++import com.google.appinventor.client.editor.simple.components.MockSkeletonLoader;
+ import com.google.appinventor.client.editor.simple.components.MockSlider;
+ import com.google.appinventor.client.editor.simple.components.MockSpinner;
+ import com.google.appinventor.client.editor.simple.components.MockSpreadsheet;
+@@ -147,6 +148,8 @@ public class BaseComponentFactory implements ComponentFactory {
+       return new MockImage(editor);
+     } else if (name.equals(MockEmptyStateView.TYPE)) {
+       return new MockEmptyStateView(editor);
++    } else if (name.equals(MockSkeletonLoader.TYPE)) {
++      return new MockSkeletonLoader(editor);
+     } else if (name.equals(MockLabel.TYPE)) {
+       return new MockLabel(editor);
+     } else if (name.equals(MockListView.TYPE)) {
+diff --git b/appinventor/components/src/com/google/appinventor/components/runtime/SkeletonLoader.java b/appinventor/components/src/com/google/appinventor/components/runtime/SkeletonLoader.java
+new file mode 100644
+index 0000000..f7fbd2c
+--- /dev/null
++++ b/appinventor/components/src/com/google/appinventor/components/runtime/SkeletonLoader.java
+@@ -0,0 +1,362 @@
++// -*- mode: java; c-basic-offset: 2; -*-
++// Copyright 2026 App Inventor-NEXT contributors
++// Released under the Apache License, Version 2.0
++// http://www.apache.org/licenses/LICENSE-2.0
++
++package com.google.appinventor.components.runtime;
++
++import android.animation.ValueAnimator;
++import android.content.Context;
++import android.graphics.drawable.GradientDrawable;
++import android.view.Gravity;
++import android.view.View;
++import android.view.animation.AccelerateDecelerateInterpolator;
++import android.widget.LinearLayout;
++import com.google.appinventor.components.annotations.DesignerComponent;
++import com.google.appinventor.components.annotations.DesignerProperty;
++import com.google.appinventor.components.annotations.PropertyCategory;
++import com.google.appinventor.components.annotations.SimpleFunction;
++import com.google.appinventor.components.annotations.SimpleObject;
++import com.google.appinventor.components.annotations.SimpleProperty;
++import com.google.appinventor.components.common.ComponentCategory;
++import com.google.appinventor.components.common.PropertyTypeConstants;
++import java.util.ArrayList;
++import java.util.List;
++
++/**
++ * A shimmering placeholder that shows gray bars while data loads.
++ *
++ * <p>Show this view before a slow request (for example a `Web` or `CloudDB` call) and hide it when
++ * the data arrives. Each row shows a round avatar placeholder and a few rounded bars. When
++ * {@link #Animated()} is true, the bars pulse between dim and bright.
++ */
++@DesignerComponent(version = 1,
++    description = "A placeholder that shows gray bars and cards while data loads. Show it before "
++        + "a slow request and hide it when the data arrives.",
++    category = ComponentCategory.USERINTERFACE,
++    iconName = "images/label.png")
++@SimpleObject
++public final class SkeletonLoader extends AndroidViewComponent implements OnDestroyListener {
++
++  private final LinearLayout layout;
++  private final List<View> placeholders = new ArrayList<View>();
++  private final List<GradientDrawable> drawables = new ArrayList<GradientDrawable>();
++  private final float density;
++
++  private ValueAnimator animator;
++  private int rows = 3;
++  private int lines = 2;
++  private boolean animated = true;
++  private int baseColor = 0xFFE0E0E0;
++  private int cornerRadius = 8;
++
++  /**
++   * Creates a new SkeletonLoader component.
++   *
++   * @param container  container, the component will be placed in
++   */
++  public SkeletonLoader(ComponentContainer container) {
++    super(container);
++    Context context = container.$context();
++    density = context.getResources().getDisplayMetrics().density;
++
++    layout = new LinearLayout(context);
++    layout.setOrientation(LinearLayout.VERTICAL);
++    int pad = Math.round(16 * density);
++    layout.setPadding(pad, pad, pad, pad);
++
++    container.$add(this);
++    container.$form().registerForOnDestroy(this);
++
++    rebuild();
++    Show();
++  }
++
++  @Override
++  public View getView() {
++    return layout;
++  }
++
++  private void rebuild() {
++    layout.removeAllViews();
++    placeholders.clear();
++    drawables.clear();
++
++    Context context = container.$context();
++    for (int r = 0; r < rows; r++) {
++      LinearLayout row = new LinearLayout(context);
++      row.setOrientation(LinearLayout.HORIZONTAL);
++      row.setGravity(Gravity.CENTER_VERTICAL);
++      LinearLayout.LayoutParams rowParams =
++          new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
++              LinearLayout.LayoutParams.WRAP_CONTENT);
++      rowParams.bottomMargin = Math.round(16 * density);
++
++      View avatar = makePlaceholder(context);
++      LinearLayout.LayoutParams avatarParams =
++          new LinearLayout.LayoutParams(Math.round(40 * density), Math.round(40 * density));
++      avatarParams.rightMargin = Math.round(12 * density);
++      row.addView(avatar, avatarParams);
++      placeholders.add(avatar);
++
++      LinearLayout column = new LinearLayout(context);
++      column.setOrientation(LinearLayout.VERTICAL);
++      LinearLayout.LayoutParams columnParams =
++          new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
++      int barHeight = Math.round(14 * density);
++      for (int l = 0; l < lines; l++) {
++        // Make the lines different lengths so the block looks like text.
++        float weight = l == 0 ? 0.85f : (l == lines - 1 ? 0.55f : 0.70f);
++        LinearLayout inner = new LinearLayout(context);
++        inner.setOrientation(LinearLayout.HORIZONTAL);
++        View bar = makePlaceholder(context);
++        inner.addView(bar, new LinearLayout.LayoutParams(0, barHeight, weight));
++        inner.addView(new View(context),
++            new LinearLayout.LayoutParams(0, barHeight, 1f - weight));
++        LinearLayout.LayoutParams innerParams =
++            new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
++                LinearLayout.LayoutParams.WRAP_CONTENT);
++        if (l > 0) {
++          innerParams.topMargin = Math.round(10 * density);
++        }
++        column.addView(inner, innerParams);
++        placeholders.add(bar);
++      }
++      row.addView(column, columnParams);
++      layout.addView(row, rowParams);
++    }
++    layout.requestLayout();
++  }
++
++  private View makePlaceholder(Context context) {
++    View view = new View(context);
++    GradientDrawable background = new GradientDrawable();
++    background.setShape(GradientDrawable.RECTANGLE);
++    background.setCornerRadius(cornerRadius * density);
++    background.setColor(baseColor);
++    view.setBackground(background);
++    drawables.add(background);
++    return view;
++  }
++
++  private void refreshDrawables() {
++    for (GradientDrawable background : drawables) {
++      background.setColor(baseColor);
++      background.setCornerRadius(cornerRadius * density);
++    }
++  }
++
++  private void startAnimation() {
++    if (!animated || animator != null) {
++      return;
++    }
++    animator = ValueAnimator.ofFloat(1f, 0.4f);
++    animator.setDuration(700);
++    animator.setRepeatMode(ValueAnimator.REVERSE);
++    animator.setRepeatCount(ValueAnimator.INFINITE);
++    animator.setInterpolator(new AccelerateDecelerateInterpolator());
++    animator.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
++      @Override
++      public void onAnimationUpdate(ValueAnimator animation) {
++        float alpha = (Float) animation.getAnimatedValue();
++        for (View view : placeholders) {
++          view.setAlpha(alpha);
++        }
++      }
++    });
++    animator.start();
++  }
++
++  private void stopAnimation() {
++    if (animator != null) {
++      animator.cancel();
++      animator = null;
++    }
++    for (View view : placeholders) {
++      view.setAlpha(1f);
++    }
++  }
++
++  /**
++   * Returns the number of placeholder rows.
++   *
++   * @return  number of rows
++   */
++  @SimpleProperty(
++      category = PropertyCategory.APPEARANCE,
++      description = "The number of placeholder rows shown while loading.")
++  public int Rows() {
++    return rows;
++  }
++
++  /**
++   * Sets the number of placeholder rows.
++   *
++   * @param rows  number of rows, from 1 to 20
++   */
++  @DesignerProperty(editorType = PropertyTypeConstants.PROPERTY_TYPE_NON_NEGATIVE_INTEGER,
++      defaultValue = "3")
++  @SimpleProperty
++  public void Rows(int rows) {
++    this.rows = Math.max(1, Math.min(20, rows));
++    rebuild();
++    if (layout.getVisibility() == View.VISIBLE) {
++      startAnimation();
++    }
++  }
++
++  /**
++   * Returns the number of placeholder lines in each row.
++   *
++   * @return  number of lines per row
++   */
++  @SimpleProperty(
++      category = PropertyCategory.APPEARANCE,
++      description = "The number of placeholder lines in each row.")
++  public int Lines() {
++    return lines;
++  }
++
++  /**
++   * Sets the number of placeholder lines in each row.
++   *
++   * @param lines  number of lines, from 1 to 6
++   */
++  @DesignerProperty(editorType = PropertyTypeConstants.PROPERTY_TYPE_NON_NEGATIVE_INTEGER,
++      defaultValue = "2")
++  @SimpleProperty
++  public void Lines(int lines) {
++    this.lines = Math.max(1, Math.min(6, lines));
++    rebuild();
++    if (layout.getVisibility() == View.VISIBLE) {
++      startAnimation();
++    }
++  }
++
++  /**
++   * Returns true when the bars pulse while loading.
++   *
++   * @return  true if the pulse animation is on
++   */
++  @SimpleProperty(
++      category = PropertyCategory.BEHAVIOR,
++      description = "If true, the placeholder bars pulse while loading.")
++  public boolean Animated() {
++    return animated;
++  }
++
++  /**
++   * Turns the pulse animation on or off. When it is off, the bars stay at full brightness. This
++   * is a good choice for screens where motion is not wanted.
++   *
++   * @param animated  true to turn the pulse animation on
++   */
++  @DesignerProperty(editorType = PropertyTypeConstants.PROPERTY_TYPE_BOOLEAN,
++      defaultValue = "True")
++  @SimpleProperty
++  public void Animated(boolean animated) {
++    this.animated = animated;
++    if (animated) {
++      if (layout.getVisibility() == View.VISIBLE) {
++        startAnimation();
++      }
++    } else {
++      stopAnimation();
++    }
++  }
++
++  /**
++   * Returns the color of the placeholder bars.
++   *
++   * @return  bar color
++   */
++  @SimpleProperty(
++      category = PropertyCategory.APPEARANCE,
++      description = "The color of the placeholder bars.")
++  public int BaseColor() {
++    return baseColor;
++  }
++
++  /**
++   * Sets the color of the placeholder bars.
++   *
++   * @param color  new bar color
++   */
++  @DesignerProperty(editorType = PropertyTypeConstants.PROPERTY_TYPE_COLOR,
++      defaultValue = "&HFFE0E0E0")
++  @SimpleProperty
++  public void BaseColor(int color) {
++    baseColor = color;
++    refreshDrawables();
++  }
++
++  /**
++   * Returns the corner radius of the placeholder bars in pixels.
++   *
++   * @return  corner radius in pixels
++   */
++  @SimpleProperty(
++      category = PropertyCategory.APPEARANCE,
++      description = "The corner radius of the placeholder bars in pixels.")
++  public int CornerRadius() {
++    return cornerRadius;
++  }
++
++  /**
++   * Sets the corner radius of the placeholder bars. A value of 0 gives sharp corners.
++   *
++   * @param radius  corner radius in pixels
++   */
++  @DesignerProperty(editorType = PropertyTypeConstants.PROPERTY_TYPE_NON_NEGATIVE_INTEGER,
++      defaultValue = "8")
++  @SimpleProperty
++  public void CornerRadius(int radius) {
++    cornerRadius = Math.max(0, radius);
++    refreshDrawables();
++  }
++
++  /**
++   * Shows the skeleton placeholder and starts the pulse animation when `Animated` is true.
++   */
++  @SimpleFunction(description = "Shows the skeleton placeholder and starts the pulse animation "
++      + "when Animated is true.")
++  public void Show() {
++    layout.setVisibility(View.VISIBLE);
++    startAnimation();
++  }
++
++  /**
++   * Hides the skeleton placeholder. Use this when the data has arrived.
++   */
++  @SimpleFunction(description = "Hides the skeleton placeholder, for example when the data has "
++      + "arrived.")
++  public void Hide() {
++    layout.setVisibility(View.GONE);
++    stopAnimation();
++  }
++
++  /**
++   * Sets the number of placeholder rows. Same as setting the `Rows` property.
++   *
++   * @param rows  number of rows, from 1 to 20
++   */
++  @SimpleFunction(description = "Sets the number of placeholder rows, from 1 to 20.")
++  public void SetRows(int rows) {
++    Rows(rows);
++  }
++
++  /**
++   * Sets the number of placeholder lines in each row. Same as setting the `Lines` property.
++   *
++   * @param lines  number of lines, from 1 to 6
++   */
++  @SimpleFunction(description = "Sets the number of placeholder lines in each row, from 1 to 6.")
++  public void SetLines(int lines) {
++    Lines(lines);
++  }
++
++  @Override
++  public void onDestroy() {
++    stopAnimation();
++  }
++}
