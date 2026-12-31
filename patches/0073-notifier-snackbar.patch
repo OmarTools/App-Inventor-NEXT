@@ -1,0 +1,148 @@
+diff --git a/appinventor/components/src/com/google/appinventor/components/runtime/Notifier.java b/appinventor/components/src/com/google/appinventor/components/runtime/Notifier.java
+index 1ec6d3a..ce5f9a7 100644
+--- a/appinventor/components/src/com/google/appinventor/components/runtime/Notifier.java
++++ b/appinventor/components/src/com/google/appinventor/components/runtime/Notifier.java
+@@ -13,6 +13,7 @@ import android.content.Context;
+ import android.content.DialogInterface;
+ import android.graphics.Color;
+ import android.graphics.Typeface;
++import android.graphics.drawable.GradientDrawable;
+ import android.os.Handler;
+ import android.text.Html;
+ import android.text.InputType;
+@@ -21,9 +22,12 @@ import android.util.Log;
+ import android.view.Gravity;
+ import android.view.inputmethod.InputMethodManager;
+ import android.widget.EditText;
++import android.widget.FrameLayout;
++import android.widget.LinearLayout;
+ import android.widget.TextView;
+ import android.widget.Toast;
+ import android.view.View;
++import android.view.ViewGroup;
+ 
+ import com.google.appinventor.components.annotations.DesignerComponent;
+ import com.google.appinventor.components.annotations.DesignerProperty;
+@@ -81,9 +85,17 @@ import com.google.appinventor.components.runtime.util.SdkLevel;
+ public final class Notifier extends AndroidNonvisibleComponent implements Component {
+ 
+   private static final String LOG_TAG = "Notifier";
++  private static final int SNACKBAR_DURATION_MILLIS = 4000;
+   private final Activity activity;
+   private final Handler handler;
+   private ProgressDialog progressDialog;
++  private View snackbarView;
++  private final Runnable snackbarHide = new Runnable() {
++    @Override
++    public void run() {
++      hideSnackbar();
++    }
++  };
+ 
+   //Length of Notifier message display
+   private int notifierLength = Component.TOAST_LENGTH_LONG;
+@@ -445,6 +457,104 @@ public final class Notifier extends AndroidNonvisibleComponent implements Compon
+     });
+   }
+ 
++  /**
++   * Shows a small message bar at the bottom of the screen with an optional action button. When
++   * the user taps the action button, the {@link #SnackbarActionClicked()} event fires and the bar
++   * hides. Leave the action text empty to show the message with no button. The bar hides by
++   * itself after 4 seconds.
++   *
++   * @param text the message text
++   * @param actionText the text on the action button, or an empty string for no button
++   */
++  @SimpleFunction(description = "Shows a small message bar at the bottom of the screen with an "
++      + "optional action button. When the user taps the action button, SnackbarActionClicked "
++      + "fires. Leave the action text empty for no button. The bar hides by itself after 4 seconds.")
++  public void ShowSnackbar(final String text, final String actionText) {
++    handler.post(new Runnable() {
++      public void run() {
++        showSnackbarNow(text == null ? "" : text, actionText == null ? "" : actionText);
++      }
++    });
++  }
++
++  private void showSnackbarNow(String text, String actionText) {
++    hideSnackbar();
++    final ViewGroup content = activity.findViewById(android.R.id.content);
++    if (content == null) {
++      return;
++    }
++    float density = activity.getResources().getDisplayMetrics().density;
++
++    LinearLayout bar = new LinearLayout(activity);
++    bar.setOrientation(LinearLayout.HORIZONTAL);
++    bar.setGravity(Gravity.CENTER_VERTICAL);
++    bar.setClickable(true);
++    GradientDrawable background = new GradientDrawable();
++    background.setShape(GradientDrawable.RECTANGLE);
++    background.setCornerRadius(8 * density);
++    background.setColor(0xFF323232);
++    bar.setBackground(background);
++    int padH = Math.round(16 * density);
++    int padV = Math.round(12 * density);
++    bar.setPadding(padH, padV, padH, padV);
++
++    TextView message = new TextView(activity);
++    message.setText(text);
++    message.setTextColor(Color.WHITE);
++    message.setTextSize(15);
++    bar.addView(message,
++        new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
++
++    if (!actionText.isEmpty()) {
++      TextView action = new TextView(activity);
++      action.setText(actionText);
++      action.setTextColor(0xFF80D8FF);
++      action.setTypeface(Typeface.DEFAULT_BOLD);
++      action.setTextSize(15);
++      action.setPadding(Math.round(12 * density), Math.round(8 * density),
++          Math.round(4 * density), Math.round(8 * density));
++      action.setClickable(true);
++      action.setOnClickListener(new View.OnClickListener() {
++        @Override
++        public void onClick(View view) {
++          hideSnackbar();
++          SnackbarActionClicked();
++        }
++      });
++      bar.addView(action);
++    }
++
++    FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
++        FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);
++    params.gravity = Gravity.BOTTOM;
++    params.leftMargin = Math.round(12 * density);
++    params.rightMargin = Math.round(12 * density);
++    params.bottomMargin = Math.round(12 * density);
++    content.addView(bar, params);
++    snackbarView = bar;
++    handler.postDelayed(snackbarHide, SNACKBAR_DURATION_MILLIS);
++  }
++
++  private void hideSnackbar() {
++    handler.removeCallbacks(snackbarHide);
++    if (snackbarView != null) {
++      ViewGroup parent = (ViewGroup) snackbarView.getParent();
++      if (parent != null) {
++        parent.removeView(snackbarView);
++      }
++      snackbarView = null;
++    }
++  }
++
++  /**
++   * Indicates that the user tapped the action button of the bar shown by `ShowSnackbar`.
++   */
++  @SimpleEvent(description = "The user tapped the action button of the snackbar shown by "
++      + "ShowSnackbar.")
++  public void SnackbarActionClicked() {
++    EventDispatcher.dispatchEvent(this, "SnackbarActionClicked");
++  }
++
+   /**
+    * Specifies the length of time that the alert is shown -- either "short" or "long".
+    *
