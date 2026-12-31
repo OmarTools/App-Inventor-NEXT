@@ -1,0 +1,121 @@
+diff --git a/appinventor/components/src/com/google/appinventor/components/runtime/ListView.java b/appinventor/components/src/com/google/appinventor/components/runtime/ListView.java
+index 36419ba..d3ee9df 100644
+--- a/appinventor/components/src/com/google/appinventor/components/runtime/ListView.java
++++ b/appinventor/components/src/com/google/appinventor/components/runtime/ListView.java
+@@ -16,6 +16,7 @@ import android.widget.Filter;
+ import androidx.recyclerview.widget.RecyclerView;
+ import androidx.recyclerview.widget.LinearLayoutManager;
+ import androidx.recyclerview.widget.RecyclerView.LayoutParams;
++import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
+ import android.widget.LinearLayout;
+ import com.google.appinventor.components.annotations.DesignerComponent;
+ import com.google.appinventor.components.annotations.DesignerProperty;
+@@ -76,7 +77,7 @@ import android.graphics.Rect;
+     nonVisible = false,
+     iconName = "images/listView.png")
+ @SimpleObject
+-@UsesLibraries({"recyclerview.jar", "recyclerview.aar", "cardview.jar", "cardview.aar", "dynamicanimation.jar"})
++@UsesLibraries({"recyclerview.jar", "recyclerview.aar", "cardview.jar", "cardview.aar", "dynamicanimation.jar", "swiperefreshlayout.jar", "swiperefreshlayout.aar"})
+ @UsesPermissions(permissionNames = "android.permission.INTERNET," +
+         "android.permission.READ_EXTERNAL_STORAGE")
+ public final class ListView extends AndroidViewComponent {
+@@ -142,6 +143,8 @@ public final class ListView extends AndroidViewComponent {
+   private boolean bounceEffect;
+   private final LinearLayout listLayout;
+   private static final int DEFAULT_MARGINS_SIZE = 0;
++  private SwipeRefreshLayout refreshLayout;
++  private boolean pullToRefresh = false;
+ 
+   /**
+    * Creates a new ListView component.
+@@ -343,6 +346,90 @@ public final class ListView extends AndroidViewComponent {
+   public boolean ShowFilterBar() {
+     return showFilter;
+   }
++
++  /**
++   * Returns true when the pull-to-refresh gesture is on for this list.
++   *
++   * @return true if the user can pull the list down to refresh it
++   */
++  @SimpleProperty(description = "If true, the user can pull the list down to refresh it. The "
++      + "RefreshRequested event fires when the user pulls.",
++      category = PropertyCategory.BEHAVIOR)
++  public boolean PullToRefresh() {
++    return pullToRefresh;
++  }
++
++  /**
++   * Turns the pull-to-refresh gesture on or off. When it is on, a swipe down at the top of the
++   * list shows a spinner and fires the `RefreshRequested` event. Load new data in that event, then
++   * call `StopRefresh` to hide the spinner.
++   *
++   * @param value true to turn pull-to-refresh on, false to turn it off
++   */
++  @DesignerProperty(editorType = PropertyTypeConstants.PROPERTY_TYPE_BOOLEAN, defaultValue = "False")
++  @SimpleProperty
++  public void PullToRefresh(boolean value) {
++    pullToRefresh = value;
++    applyPullToRefresh(value);
++  }
++
++  private void applyPullToRefresh(boolean enabled) {
++    if (enabled) {
++      if (refreshLayout == null) {
++        refreshLayout = new SwipeRefreshLayout(container.$context());
++        refreshLayout.setOnRefreshListener(new SwipeRefreshLayout.OnRefreshListener() {
++          @Override
++          public void onRefresh() {
++            RefreshRequested();
++          }
++        });
++      }
++      if (listLayout.getParent() != refreshLayout) {
++        linearLayout.removeView(listLayout);
++        linearLayout.removeView(refreshLayout);
++        refreshLayout.removeAllViews();
++        refreshLayout.addView(listLayout,
++            new SwipeRefreshLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
++                LinearLayout.LayoutParams.MATCH_PARENT));
++        linearLayout.addView(refreshLayout,
++            new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
++                LinearLayout.LayoutParams.MATCH_PARENT));
++        linearLayout.requestLayout();
++      }
++      refreshLayout.setEnabled(true);
++    } else if (refreshLayout != null) {
++      refreshLayout.setRefreshing(false);
++      if (listLayout.getParent() == refreshLayout) {
++        refreshLayout.removeView(listLayout);
++        linearLayout.removeView(refreshLayout);
++        linearLayout.addView(listLayout,
++            new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
++                LinearLayout.LayoutParams.MATCH_PARENT));
++        linearLayout.requestLayout();
++      }
++    }
++  }
++
++  /**
++   * Indicates that the user pulled the list down to refresh it. Load new data in this event, then
++   * call `StopRefresh` when the data is ready.
++   */
++  @SimpleEvent(description = "The user pulled the list down to refresh it. Load new data, then "
++      + "call StopRefresh.")
++  public void RefreshRequested() {
++    EventDispatcher.dispatchEvent(this, "RefreshRequested");
++  }
++
++  /**
++   * Hides the refresh spinner and puts the list back to its normal position.
++   */
++  @SimpleFunction(description = "Hides the refresh spinner. Call it when new data is ready.")
++  public void StopRefresh() {
++    if (refreshLayout != null) {
++      refreshLayout.setRefreshing(false);
++    }
++  }
++
+   /**
+    * Specifies the list of choices to display.
+    *
