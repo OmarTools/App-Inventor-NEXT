@@ -1,0 +1,103 @@
+diff --git a/appinventor/buildserver/src/com/google/appinventor/buildserver/tasks/android/PrepareAppIcon.java b/appinventor/buildserver/src/com/google/appinventor/buildserver/tasks/android/PrepareAppIcon.java
+index fb559ac..c0636eb 100644
+--- a/appinventor/buildserver/src/com/google/appinventor/buildserver/tasks/android/PrepareAppIcon.java
++++ b/appinventor/buildserver/src/com/google/appinventor/buildserver/tasks/android/PrepareAppIcon.java
+@@ -85,6 +85,7 @@ public class PrepareAppIcon implements AndroidTask {
+       BufferedImage roundIcon = produceRoundIcon(icon);
+       BufferedImage roundRectIcon = produceRoundedCornerIcon(icon);
+       BufferedImage foregroundIcon = produceForegroundImageIcon(icon);
++      BufferedImage monochromeIcon = produceMonochromeImageIcon(foregroundIcon);
+ 
+       // For each mipmap directory, create all launcher icons with respective mipmap sizes
+       for (int i = 0; i < mipmapDirectories.size(); i++) {
+@@ -97,14 +98,17 @@ public class PrepareAppIcon implements AndroidTask {
+         BufferedImage round = resizeImage(roundIcon, standardSize, standardSize);
+         BufferedImage roundRect = resizeImage(roundRectIcon, standardSize, standardSize);
+         BufferedImage foreground = resizeImage(foregroundIcon, foregroundSize, foregroundSize);
++        BufferedImage monochrome = resizeImage(monochromeIcon, foregroundSize, foregroundSize);
+ 
+         File roundIconPng = new File(mipmapDirectory, "ic_launcher_round.png");
+         File roundRectIconPng = new File(mipmapDirectory, "ic_launcher.png");
+         File foregroundPng = new File(mipmapDirectory, "ic_launcher_foreground.png");
++        File monochromePng = new File(mipmapDirectory, "ic_launcher_monochrome.png");
+ 
+         ImageIO.write(round, "png", roundIconPng);
+         ImageIO.write(roundRect, "png", roundRectIconPng);
+         ImageIO.write(foreground, "png", foregroundPng);
++        ImageIO.write(monochrome, "png", monochromePng);
+       }
+       ImageIO.write(icon, "png", outputPngFile);
+     } catch (Exception e) {
+@@ -179,6 +183,26 @@ public class PrepareAppIcon implements AndroidTask {
+     return foregroundImageIcon;
+   }
+ 
++  /*
++   * Creates the monochrome layer for Android 13+ themed icons. Android uses only the alpha
++   * channel of this layer and tints it with the user's theme color. Every pixel that is not
++   * transparent becomes a solid black shape; transparent pixels stay transparent.
++   */
++  private BufferedImage produceMonochromeImageIcon(BufferedImage icon) {
++    int imageWidth = icon.getWidth();
++    int imageHeight = icon.getHeight();
++    BufferedImage monochrome = new BufferedImage(imageWidth, imageHeight,
++        BufferedImage.TYPE_INT_ARGB);
++    for (int y = 0; y < imageHeight; y++) {
++      for (int x = 0; x < imageWidth; x++) {
++        int argb = icon.getRGB(x, y);
++        int alpha = (argb >>> 24) & 0xff;
++        monochrome.setRGB(x, y, alpha > 32 ? 0xFF000000 : 0x00000000);
++      }
++    }
++    return monochrome;
++  }
++
+   /*
+    * Returns a resized image given a new width and height
+    */
+diff --git a/appinventor/buildserver/src/com/google/appinventor/buildserver/tasks/android/XmlConfig.java b/appinventor/buildserver/src/com/google/appinventor/buildserver/tasks/android/XmlConfig.java
+index f5b6463..6a8d222 100644
+--- a/appinventor/buildserver/src/com/google/appinventor/buildserver/tasks/android/XmlConfig.java
++++ b/appinventor/buildserver/src/com/google/appinventor/buildserver/tasks/android/XmlConfig.java
+@@ -64,7 +64,7 @@ public class XmlConfig implements AndroidTask {
+     // Create values directory and style xml files
+     context.getReporter().info("Creating style xml");
+     final File styleDir = createDir(context.getPaths().getResDir(), "values");
+-    List<String> standardStyleVersions = Arrays.asList("", "-v11", "-v14", "-v21", "-v23");
++    List<String> standardStyleVersions = Arrays.asList("", "-v11", "-v14", "-v21", "-v23", "-v31");
+     for (String standardStyleVersion : standardStyleVersions) {
+       File tmpStyleDir = createDir(context.getPaths().getResDir(), "values" + standardStyleVersion);
+       if (!this.createValuesXml(tmpStyleDir, standardStyleVersion)) {
+@@ -283,6 +283,13 @@ public class XmlConfig implements AndroidTask {
+         out.write("<item name=\"switchStyle\">@style/ClassicSwitch</item>\n");
+         needsClassicSwitch = true;
+       }
++      if ("-v31".equals(suffix)) {
++        // Android 12+ system splash screen: use the app primary color and the launcher icon.
++        out.write("<item name=\"android:windowSplashScreenBackground\">"
++            + "@color/colorPrimary</item>\n");
++        out.write("<item name=\"android:windowSplashScreenAnimatedIcon\">"
++            + "@mipmap/ic_launcher_foreground</item>\n");
++      }
+       out.write("</style>\n");
+       if (needsClassicSwitch) {
+         out.write("<style name=\"ClassicSwitch\" "
+@@ -419,6 +426,7 @@ public class XmlConfig implements AndroidTask {
+       out.write("<adaptive-icon " + "xmlns:android=\"http://schemas.android.com/apk/res/android\" " + ">\n");
+       out.write("<background android:drawable=\"@color/ic_launcher_background\" />\n");
+       out.write("<foreground android:drawable=\"@mipmap/ic_launcher_foreground\" />\n");
++      out.write("<monochrome android:drawable=\"@mipmap/ic_launcher_monochrome\" />\n");
+       out.write("</adaptive-icon>\n");
+     } catch (IOException e) {
+       context.getReporter().error("Error writing IC launcher file");
+@@ -434,7 +442,9 @@ public class XmlConfig implements AndroidTask {
+         Files.newOutputStream(icBackgroundFile.toPath()), StandardCharsets.UTF_8))) {
+       out.write("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n");
+       out.write("<resources>\n");
+-      out.write("<color name=\"ic_launcher_background\">#ffffff</color>\n");
++      out.write("<color name=\"ic_launcher_background\">");
++      out.write(cleanColor(context.getProject().getPrimaryColor()));
++      out.write("</color>\n");
+       out.write("</resources>\n");
+     } catch (IOException e) {
+       context.getReporter().error("Error writing IC launcher background file");
