@@ -8,7 +8,7 @@
   <img alt="Platform: Windows x64" src="https://img.shields.io/badge/Platform-Windows_x64-22d3ee?style=for-the-badge&labelColor=0b1026">
   <img alt="Templates: 20" src="https://img.shields.io/badge/Templates-20-8b5cf6?style=for-the-badge&labelColor=0b1026">
   <img alt="MCP server 0.13.0" src="https://img.shields.io/badge/MCP-0.13.0-8b5cf6?style=for-the-badge&labelColor=0b1026">
-  <img alt="Patches: 73" src="https://img.shields.io/badge/Patches-73-ec4899?style=for-the-badge&labelColor=0b1026">
+  <img alt="Patches: 74" src="https://img.shields.io/badge/Patches-74-ec4899?style=for-the-badge&labelColor=0b1026">
 </p>
 
 <h1 align="center">Build apps with blocks. Run the editor on your PC.</h1>
@@ -36,7 +36,7 @@ The release includes:
 | `AppInventor-NEXT-Local-Windows.zip` | 406 MB | Full local editor: Jetty, PostgreSQL, Java 21 runtime, buildserver, launcher, 20 templates |
 | `AppInventor-NEXT.exe` | 9.2 MB | Launcher only, for a portable folder that is already set up |
 | `AppInventorNEXT-MCP.exe` | 9.3 MB | One-file MCP server for AI coding tools |
-| `AppInventor-NEXT-v0.1.14-patches.zip` | 24 MB | All 73 patches for the upstream source tree |
+| `AppInventor-NEXT-v0.1.15-patches.zip` | 24 MB | All 74 patches for the upstream source tree |
 
 ### Run it
 
@@ -66,7 +66,8 @@ Keep the console window open. Press `Ctrl+C` to stop the server.
 - **Skeleton loader** — the new `SkeletonLoader` component (User Interface palette) shows gray placeholder bars while data loads. It has `Rows`, `Lines`, `Animated`, `BaseColor`, and `CornerRadius` properties, and `Show()`, `Hide()`, `SetRows()`, and `SetLines()` blocks.
 - **Pull-to-refresh on `ListView`** — the new `PullToRefresh` property (default `False`) turns on a swipe-down gesture at the top of the list. It fires the `RefreshRequested` event, and the new `StopRefresh` block hides the spinner.
 - **Snackbar with action on `Notifier`** — the new `ShowSnackbar(text, actionText)` block shows a small bar at the bottom of the screen. It hides by itself after 4 seconds. When the user taps the action button, the new `SnackbarActionClicked` event fires.
-- **Hardened server and buildserver** — 73 patches for URL fetching, uploads, cookies, build callbacks, dependencies, logging, and more.
+- **Offline banner** — the new visible `OfflineBanner` component (Connectivity palette) shows a red bar at the top of your screen when the phone has no internet connection, and hides it when the connection comes back. It has `Text`, `BackgroundColor`, `TextColor`, and `Enabled` properties, plus `IsOffline()` and `Check()` blocks.
+- **Hardened server and buildserver** — 74 patches for URL fetching, uploads, cookies, build callbacks, dependencies, logging, and more.
 - **MCP server** — gives AI coding tools grounded facts about components, blocks, docs, templates, and `.aia` files.
 
 ## MCP server

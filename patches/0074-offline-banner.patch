@@ -1,0 +1,430 @@
+diff --git b/appinventor/appengine/src/com/google/appinventor/client/editor/simple/components/MockOfflineBanner.java b/appinventor/appengine/src/com/google/appinventor/client/editor/simple/components/MockOfflineBanner.java
+new file mode 100644
+index 0000000..192f606
+--- /dev/null
++++ b/appinventor/appengine/src/com/google/appinventor/client/editor/simple/components/MockOfflineBanner.java
+@@ -0,0 +1,76 @@
++// -*- mode: java; c-basic-offset: 2; -*-
++// Copyright 2026 App Inventor-NEXT contributors
++// Released under the Apache License, Version 2.0
++// http://www.apache.org/licenses/LICENSE-2.0
++
++package com.google.appinventor.client.editor.simple.components;
++
++import com.google.appinventor.client.editor.simple.SimpleEditor;
++import com.google.gwt.safehtml.shared.SafeHtmlUtils;
++import com.google.gwt.user.client.ui.HTML;
++
++/**
++ * Mock OfflineBanner component, used in the designer.
++ *
++ */
++public final class MockOfflineBanner extends MockVisibleComponent {
++
++  /**
++   * Component type name.
++   */
++  public static final String TYPE = "OfflineBanner";
++
++  private static final String PROPERTY_NAME_TEXT = "Text";
++  private static final String PROPERTY_NAME_BACKGROUNDCOLOR = "BackgroundColor";
++  private static final String PROPERTY_NAME_TEXTCOLOR = "TextColor";
++
++  private static final String DEFAULT_BACKGROUND_COLOR = "&HFFC62828";
++  private static final String DEFAULT_TEXT_COLOR = "&HFFFFFFFF";
++
++  private final HTML panel;
++  private String text = "No internet connection";
++  private String backgroundColor = DEFAULT_BACKGROUND_COLOR;
++  private String textColor = DEFAULT_TEXT_COLOR;
++
++  public MockOfflineBanner(SimpleEditor editor) {
++    super(editor, TYPE, images.phonestatusComponent());
++    panel = new HTML();
++    panel.setStylePrimaryName("ode-SimpleMockComponent");
++    initComponent(panel);
++    refreshView();
++  }
++
++  private void refreshView() {
++    panel.setHTML("<div style=\"padding:8px;text-align:center;font-size:12px;font-weight:bold;\">"
++        + SafeHtmlUtils.htmlEscape(text) + "</div>");
++    MockComponentsUtil.setWidgetBackgroundColor(panel, backgroundColor);
++    MockComponentsUtil.setWidgetTextColor(panel, textColor);
++  }
++
++  @Override
++  public int getPreferredWidth() {
++    return 200;
++  }
++
++  @Override
++  public int getPreferredHeight() {
++    return 40;
++  }
++
++  @Override
++  public void onPropertyChange(String propertyName, String newValue) {
++    super.onPropertyChange(propertyName, newValue);
++    if (propertyName.equals(PROPERTY_NAME_TEXT)) {
++      text = newValue;
++      refreshView();
++    } else if (propertyName.equals(PROPERTY_NAME_BACKGROUNDCOLOR)) {
++      backgroundColor = MockComponentsUtil.isDefaultColor(newValue)
++          ? DEFAULT_BACKGROUND_COLOR : newValue;
++      refreshView();
++    } else if (propertyName.equals(PROPERTY_NAME_TEXTCOLOR)) {
++      textColor = MockComponentsUtil.isDefaultColor(newValue)
++          ? DEFAULT_TEXT_COLOR : newValue;
++      refreshView();
++    }
++  }
++}
+diff --git a/appinventor/appengine/src/com/google/appinventor/client/editor/simple/palette/BaseComponentFactory.java b/appinventor/appengine/src/com/google/appinventor/client/editor/simple/palette/BaseComponentFactory.java
+index 2138c0d..2f7c792 100644
+--- a/appinventor/appengine/src/com/google/appinventor/client/editor/simple/palette/BaseComponentFactory.java
++++ b/appinventor/appengine/src/com/google/appinventor/client/editor/simple/palette/BaseComponentFactory.java
+@@ -41,6 +41,7 @@ import com.google.appinventor.client.editor.simple.components.MockListView;
+ import com.google.appinventor.client.editor.simple.components.MockMap;
+ import com.google.appinventor.client.editor.simple.components.MockMarker;
+ import com.google.appinventor.client.editor.simple.components.MockNonVisibleComponent;
++import com.google.appinventor.client.editor.simple.components.MockOfflineBanner;
+ import com.google.appinventor.client.editor.simple.components.MockPasswordTextBox;
+ import com.google.appinventor.client.editor.simple.components.MockPhoneNumberPicker;
+ import com.google.appinventor.client.editor.simple.components.MockPolygon;
+@@ -150,6 +151,8 @@ public class BaseComponentFactory implements ComponentFactory {
+       return new MockEmptyStateView(editor);
+     } else if (name.equals(MockSkeletonLoader.TYPE)) {
+       return new MockSkeletonLoader(editor);
++    } else if (name.equals(MockOfflineBanner.TYPE)) {
++      return new MockOfflineBanner(editor);
+     } else if (name.equals(MockLabel.TYPE)) {
+       return new MockLabel(editor);
+     } else if (name.equals(MockListView.TYPE)) {
+diff --git b/appinventor/components/src/com/google/appinventor/components/runtime/OfflineBanner.java b/appinventor/components/src/com/google/appinventor/components/runtime/OfflineBanner.java
+new file mode 100644
+index 0000000..c32febe
+--- /dev/null
++++ b/appinventor/components/src/com/google/appinventor/components/runtime/OfflineBanner.java
+@@ -0,0 +1,321 @@
++// -*- mode: java; c-basic-offset: 2; -*-
++// Copyright 2026 App Inventor-NEXT contributors
++// Released under the Apache License, Version 2.0
++// http://www.apache.org/licenses/LICENSE-2.0
++
++package com.google.appinventor.components.runtime;
++
++import android.content.Context;
++import android.graphics.Color;
++import android.graphics.Typeface;
++import android.net.ConnectivityManager;
++import android.net.Network;
++import android.net.NetworkCapabilities;
++import android.net.NetworkInfo;
++import android.os.Build;
++import android.util.Log;
++import android.view.Gravity;
++import android.view.View;
++import android.widget.LinearLayout;
++import android.widget.TextView;
++import com.google.appinventor.components.annotations.DesignerComponent;
++import com.google.appinventor.components.annotations.DesignerProperty;
++import com.google.appinventor.components.annotations.IsColor;
++import com.google.appinventor.components.annotations.PropertyCategory;
++import com.google.appinventor.components.annotations.SimpleFunction;
++import com.google.appinventor.components.annotations.SimpleObject;
++import com.google.appinventor.components.annotations.SimpleProperty;
++import com.google.appinventor.components.annotations.UsesPermissions;
++import com.google.appinventor.components.common.ComponentCategory;
++import com.google.appinventor.components.common.PropertyTypeConstants;
++
++/**
++ * A small banner that appears by itself when the phone has no internet connection, and hides
++ * again when the connection comes back.
++ *
++ * <p>Put this banner at the top of your screen. It shows a short message while the phone is
++ * offline, so the user knows why data does not load.
++ */
++@DesignerComponent(version = 1,
++    description = "A small banner that appears by itself when the phone has no internet "
++        + "connection, and hides again when the connection comes back.",
++    category = ComponentCategory.CONNECTIVITY,
++    iconName = "images/phoneip.png")
++@SimpleObject
++@UsesPermissions(permissionNames = "android.permission.ACCESS_NETWORK_STATE")
++public final class OfflineBanner extends AndroidViewComponent implements OnDestroyListener {
++
++  private static final String LOG_TAG = "OfflineBanner";
++
++  private final LinearLayout layout;
++  private final TextView textView;
++  private final ConnectivityManager connectivityManager;
++  private ConnectivityManager.NetworkCallback callback;
++  private boolean enabled = true;
++  private boolean lastOffline;
++  private String text = "No internet connection";
++  private int backgroundColor = 0xFFC62828;
++  private int textColor = Color.WHITE;
++
++  /**
++   * Creates a new OfflineBanner component.
++   *
++   * @param container  container, the component will be placed in
++   */
++  public OfflineBanner(ComponentContainer container) {
++    super(container);
++    Context context = container.$context();
++    connectivityManager =
++        (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
++    float density = context.getResources().getDisplayMetrics().density;
++
++    layout = new LinearLayout(context);
++    layout.setOrientation(LinearLayout.HORIZONTAL);
++    layout.setGravity(Gravity.CENTER);
++    int padH = Math.round(16 * density);
++    int padV = Math.round(10 * density);
++    layout.setPadding(padH, padV, padH, padV);
++
++    textView = new TextView(context);
++    textView.setTextSize(15);
++    textView.setTypeface(Typeface.DEFAULT_BOLD);
++    textView.setGravity(Gravity.CENTER);
++    textView.setText(text);
++    layout.addView(textView,
++        new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
++            LinearLayout.LayoutParams.WRAP_CONTENT));
++
++    container.$add(this);
++    container.$form().registerForOnDestroy(this);
++    applyColors();
++    lastOffline = isOfflineNow();
++    startMonitoring();
++    updateVisibility();
++  }
++
++  @Override
++  public View getView() {
++    return layout;
++  }
++
++  private void applyColors() {
++    layout.setBackgroundColor(backgroundColor);
++    textView.setTextColor(textColor);
++  }
++
++  private boolean isOfflineNow() {
++    if (connectivityManager == null) {
++      return true;
++    }
++    try {
++      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
++        Network network = connectivityManager.getActiveNetwork();
++        if (network == null) {
++          return true;
++        }
++        NetworkCapabilities capabilities = connectivityManager.getNetworkCapabilities(network);
++        return capabilities == null
++            || !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
++      }
++      @SuppressWarnings("deprecation")
++      NetworkInfo info = connectivityManager.getActiveNetworkInfo();
++      return info == null || !info.isConnected();
++    } catch (SecurityException e) {
++      Log.w(LOG_TAG, "No permission to read the network state", e);
++      return false;
++    }
++  }
++
++  private void updateVisibility() {
++    if (!enabled) {
++      layout.setVisibility(View.GONE);
++      return;
++    }
++    lastOffline = isOfflineNow();
++    layout.setVisibility(lastOffline ? View.VISIBLE : View.GONE);
++  }
++
++  private void startMonitoring() {
++    if (!enabled || connectivityManager == null || callback != null) {
++      return;
++    }
++    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
++      // Older Android versions have no NetworkCallback. Check() still works.
++      return;
++    }
++    callback = new ConnectivityManager.NetworkCallback() {
++      @Override
++      public void onAvailable(Network network) {
++        notifyChange();
++      }
++
++      @Override
++      public void onLost(Network network) {
++        notifyChange();
++      }
++    };
++    try {
++      connectivityManager.registerDefaultNetworkCallback(callback);
++    } catch (RuntimeException e) {
++      Log.w(LOG_TAG, "Unable to register the network callback", e);
++      callback = null;
++    }
++  }
++
++  private void stopMonitoring() {
++    if (callback != null && connectivityManager != null) {
++      try {
++        connectivityManager.unregisterNetworkCallback(callback);
++      } catch (IllegalArgumentException e) {
++        Log.w(LOG_TAG, "Network callback was not registered", e);
++      }
++    }
++    callback = null;
++  }
++
++  private synchronized void notifyChange() {
++    final boolean offline = isOfflineNow();
++    if (offline == lastOffline) {
++      return;
++    }
++    lastOffline = offline;
++    container.$form().runOnUiThread(new Runnable() {
++      @Override
++      public void run() {
++        updateVisibility();
++      }
++    });
++  }
++
++  /**
++   * Returns the text shown on the banner.
++   *
++   * @return  banner text
++   */
++  @SimpleProperty(
++      category = PropertyCategory.APPEARANCE,
++      description = "The text shown on the banner while the phone is offline.")
++  public String Text() {
++    return text;
++  }
++
++  /**
++   * Sets the text shown on the banner.
++   *
++   * @param text  new banner text
++   */
++  @DesignerProperty(editorType = PropertyTypeConstants.PROPERTY_TYPE_STRING,
++      defaultValue = "No internet connection")
++  @SimpleProperty
++  public void Text(String text) {
++    this.text = text == null ? "" : text;
++    textView.setText(this.text);
++  }
++
++  /**
++   * Returns the background color of the banner.
++   *
++   * @return  banner background color
++   */
++  @SimpleProperty(
++      category = PropertyCategory.APPEARANCE,
++      description = "The background color of the banner.")
++  public int BackgroundColor() {
++    return backgroundColor;
++  }
++
++  /**
++   * Sets the background color of the banner.
++   *
++   * @param color  new background color
++   */
++  @DesignerProperty(editorType = PropertyTypeConstants.PROPERTY_TYPE_COLOR,
++      defaultValue = "&HFFC62828")
++  @SimpleProperty
++  public void BackgroundColor(@IsColor int color) {
++    backgroundColor = color;
++    layout.setBackgroundColor(backgroundColor);
++  }
++
++  /**
++   * Returns the text color of the banner.
++   *
++   * @return  banner text color
++   */
++  @SimpleProperty(
++      category = PropertyCategory.APPEARANCE,
++      description = "The text color of the banner.")
++  public int TextColor() {
++    return textColor;
++  }
++
++  /**
++   * Sets the text color of the banner.
++   *
++   * @param color  new text color
++   */
++  @DesignerProperty(editorType = PropertyTypeConstants.PROPERTY_TYPE_COLOR,
++      defaultValue = "&HFFFFFFFF")
++  @SimpleProperty
++  public void TextColor(@IsColor int color) {
++    textColor = color;
++    textView.setTextColor(textColor);
++  }
++
++  /**
++   * Returns true when the banner watches the connection.
++   *
++   * @return  true if the banner is on
++   */
++  @SimpleProperty(
++      category = PropertyCategory.BEHAVIOR,
++      description = "If true, the banner shows itself while the phone is offline.")
++  public boolean Enabled() {
++    return enabled;
++  }
++
++  /**
++   * Turns the banner on or off. When it is off, the banner hides and stops watching the
++   * connection.
++   *
++   * @param value  true to turn the banner on, false to turn it off
++   */
++  @DesignerProperty(editorType = PropertyTypeConstants.PROPERTY_TYPE_BOOLEAN,
++      defaultValue = "True")
++  @SimpleProperty
++  public void Enabled(boolean value) {
++    enabled = value;
++    if (value) {
++      startMonitoring();
++      updateVisibility();
++    } else {
++      stopMonitoring();
++      layout.setVisibility(View.GONE);
++    }
++  }
++
++  /**
++   * Returns true when the phone has no internet connection right now.
++   *
++   * @return  true when offline
++   */
++  @SimpleFunction(description = "Returns true when the phone has no internet connection now.")
++  public boolean IsOffline() {
++    return isOfflineNow();
++  }
++
++  /**
++   * Reads the network state now and shows or hides the banner. Use it after the screen starts
++   * or when the user taps a Retry button on old Android versions, which have no network
++   * callback.
++   */
++  @SimpleFunction(description = "Reads the network state now and shows or hides the banner.")
++  public void Check() {
++    updateVisibility();
++  }
++
++  @Override
++  public void onDestroy() {
++    stopMonitoring();
++  }
++}
