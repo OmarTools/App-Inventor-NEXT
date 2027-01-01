@@ -1,0 +1,253 @@
+diff --git b/appinventor/components/src/com/google/appinventor/components/runtime/Session.java b/appinventor/components/src/com/google/appinventor/components/runtime/Session.java
+new file mode 100644
+index 0000000..ce2b12b
+--- /dev/null
++++ b/appinventor/components/src/com/google/appinventor/components/runtime/Session.java
+@@ -0,0 +1,247 @@
++// -*- mode: java; c-basic-offset: 2 -*-
++// Copyright 2026 App Inventor-NEXT contributors
++// Released under the Apache License, Version 2.0
++// http://www.apache.org/licenses/LICENSE-2.0
++
++package com.google.appinventor.components.runtime;
++
++import android.os.Handler;
++import android.util.Log;
++import com.google.appinventor.components.annotations.DesignerComponent;
++import com.google.appinventor.components.annotations.DesignerProperty;
++import com.google.appinventor.components.annotations.PropertyCategory;
++import com.google.appinventor.components.annotations.SimpleEvent;
++import com.google.appinventor.components.annotations.SimpleFunction;
++import com.google.appinventor.components.annotations.SimpleObject;
++import com.google.appinventor.components.annotations.SimpleProperty;
++import com.google.appinventor.components.common.ComponentCategory;
++import com.google.appinventor.components.common.PropertyTypeConstants;
++
++/**
++ * A small session helper that keeps a sign-in token and a user ID in {@link SecureStorage}.
++ *
++ * <p>Call {@code SaveSession} after the server accepts the sign-in. Call {@code Restore} or
++ * {@code IsSignedIn} in Screen.Initialize to check the saved session. Call {@code SignOut} to
++ * remove the saved token and user ID and fire the {@code SignedOut} event. Call
++ * {@code RequireLogin} to open the login screen when there is no saved token.
++ *
++ * <p>This component stores the session locally. It does not check the token with a server.
++ * Always check the token on your server before you trust it.
++ */
++@DesignerComponent(version = 1,
++    nonVisible = true,
++    description = "Keeps a sign-in token and a user ID in SecureStorage (encrypted with the "
++        + "Android Keystore on Android 6.0 and newer). Use SaveSession after sign-in, "
++        + "IsSignedIn or Restore at start, SignOut to remove the session, and RequireLogin "
++        + "to open the login screen when there is no token.",
++    category = ComponentCategory.STORAGE,
++    iconName = "images/tinyDB.png")
++@SimpleObject
++public final class Session extends AndroidNonvisibleComponent {
++
++  private static final String LOG_TAG = "Session";
++
++  private final SecureStorage storage;
++  private final Handler handler;
++  private String tokenKey = "auth_token";
++  private String userKey = "auth_user";
++  private String loginScreen = "Login";
++
++  /**
++   * Creates a new Session component.
++   *
++   * @param container  container, the component will be placed in
++   */
++  public Session(ComponentContainer container) {
++    super(container.$form());
++    storage = new SecureStorage(container);
++    handler = new Handler();
++  }
++
++  /**
++   * Returns the storage key for the token.
++   *
++   * @return  the token key
++   */
++  @SimpleProperty(
++      category = PropertyCategory.BEHAVIOR,
++      description = "The SecureStorage key for the sign-in token.")
++  public String TokenKey() {
++    return tokenKey;
++  }
++
++  /**
++   * Sets the storage key for the token.
++   *
++   * @param key  the token key
++   */
++  @DesignerProperty(editorType = PropertyTypeConstants.PROPERTY_TYPE_STRING,
++      defaultValue = "auth_token")
++  @SimpleProperty
++  public void TokenKey(String key) {
++    if (key != null && !key.trim().isEmpty()) {
++      tokenKey = key.trim();
++    }
++  }
++
++  /**
++   * Returns the storage key for the user ID.
++   *
++   * @return  the user ID key
++   */
++  @SimpleProperty(
++      category = PropertyCategory.BEHAVIOR,
++      description = "The SecureStorage key for the user ID.")
++  public String UserKey() {
++    return userKey;
++  }
++
++  /**
++   * Sets the storage key for the user ID.
++   *
++   * @param key  the user ID key
++   */
++  @DesignerProperty(editorType = PropertyTypeConstants.PROPERTY_TYPE_STRING,
++      defaultValue = "auth_user")
++  @SimpleProperty
++  public void UserKey(String key) {
++    if (key != null && !key.trim().isEmpty()) {
++      userKey = key.trim();
++    }
++  }
++
++  /**
++   * Returns the name of the login screen that {@code RequireLogin} opens.
++   *
++   * @return  the login screen name
++   */
++  @SimpleProperty(
++      category = PropertyCategory.BEHAVIOR,
++      description = "The name of the screen that RequireLogin opens when there is no saved "
++          + "token.")
++  public String LoginScreen() {
++    return loginScreen;
++  }
++
++  /**
++   * Sets the name of the login screen that {@code RequireLogin} opens.
++   *
++   * @param name  the login screen name, for example Login
++   */
++  @DesignerProperty(editorType = PropertyTypeConstants.PROPERTY_TYPE_STRING,
++      defaultValue = "Login")
++  @SimpleProperty
++  public void LoginScreen(String name) {
++    loginScreen = name == null ? "" : name.trim();
++  }
++
++  /**
++   * Saves the sign-in token and the user ID in SecureStorage. Call it after your server
++   * accepts the sign-in.
++   *
++   * @param token  the sign-in token from your server
++   * @param userId  the user ID from your server
++   */
++  @SimpleFunction(description = "Saves the sign-in token and the user ID in SecureStorage. "
++      + "Call it after your server accepts the sign-in.")
++  public void SaveSession(String token, String userId) {
++    storage.Save(tokenKey, token == null ? "" : token);
++    storage.Save(userKey, userId == null ? "" : userId);
++  }
++
++  /**
++   * Returns true when a non-empty token is saved. Call it in Screen.Initialize to check the
++   * saved session.
++   *
++   * @return  true if a saved token exists
++   */
++  @SimpleFunction(description = "Returns true when a non-empty token is saved in "
++      + "SecureStorage. Call it in Screen.Initialize to restore the session.")
++  public boolean Restore() {
++    return IsSignedIn();
++  }
++
++  /**
++   * Returns true when a non-empty token is saved.
++   *
++   * @return  true if a saved token exists
++   */
++  @SimpleFunction(description = "Returns true when a non-empty token is saved in "
++      + "SecureStorage.")
++  public boolean IsSignedIn() {
++    String token = storage.Get(tokenKey, "");
++    return token != null && !token.isEmpty();
++  }
++
++  /**
++   * Returns the saved sign-in token, or empty text when there is no token.
++   *
++   * @return  the saved token
++   */
++  @SimpleFunction(description = "Returns the saved sign-in token, or empty text when there is "
++      + "no token.")
++  public String GetToken() {
++    String token = storage.Get(tokenKey, "");
++    return token == null ? "" : token;
++  }
++
++  /**
++   * Returns the saved user ID, or empty text when there is no user ID.
++   *
++   * @return  the saved user ID
++   */
++  @SimpleFunction(description = "Returns the saved user ID, or empty text when there is no "
++      + "user ID.")
++  public String GetUserId() {
++    String userId = storage.Get(userKey, "");
++    return userId == null ? "" : userId;
++  }
++
++  /**
++   * Removes the saved token and user ID from SecureStorage and fires the SignedOut event.
++   * Call it when the user taps Sign out or when the server rejects the token.
++   */
++  @SimpleFunction(description = "Removes the saved token and user ID from SecureStorage and "
++      + "fires the SignedOut event. Call it when the user signs out or the server rejects "
++      + "the token.")
++  public void SignOut() {
++    storage.Remove(tokenKey);
++    storage.Remove(userKey);
++    SignedOut();
++  }
++
++  /**
++   * Opens the LoginScreen when there is no saved token and returns true. Returns false when
++   * a token exists or LoginScreen is empty.
++   *
++   * @return  true when the app opened the login screen
++   */
++  @SimpleFunction(description = "Opens the screen named in LoginScreen when there is no saved "
++      + "token and returns true. Returns false when a token exists or LoginScreen is empty. "
++      + "Call it in Screen.Initialize.")
++  public boolean RequireLogin() {
++    if (IsSignedIn()) {
++      return false;
++    }
++    final String screen = loginScreen;
++    if (screen == null || screen.isEmpty()) {
++      Log.w(LOG_TAG, "LoginScreen is empty; RequireLogin did not open a screen");
++      return false;
++    }
++    handler.post(new Runnable() {
++      @Override
++      public void run() {
++        Form.switchForm(screen);
++      }
++    });
++    return true;
++  }
++
++  /**
++   * Indicates that the user signed out or the session was cleared.
++   */
++  @SimpleEvent(description = "The saved session was removed by SignOut.")
++  public void SignedOut() {
++    EventDispatcher.dispatchEvent(this, "SignedOut");
++  }
++}
