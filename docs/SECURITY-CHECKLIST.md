@@ -75,6 +75,8 @@ The app gets a token after sign-in. The token is not proof until your server che
   in the Android Keystore. On older Android versions values are saved without encryption.
 - Do not put tokens in `TinyDB`, in labels, or in log output.
 - When the user signs out, remove the token from `SecureStorage` and clear the app state.
+- If your server gives a token lifetime, save it with `Session.SaveSessionFor(token, userId, lifetimeSeconds)`.
+  Then `IsSignedIn` and `Restore` return false after that time, and `GetToken` returns empty text. Check `IsExpired` in the app, get a new token from the server, and save it again. The expiry check does not refresh the token by itself.
 - If the backend can revoke sessions, revoke the token on sign-out too.
 
 ## 7. Limit what each key can do

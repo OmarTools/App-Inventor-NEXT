@@ -1,0 +1,125 @@
+diff --git a/appinventor/components/src/com/google/appinventor/components/runtime/Session.java b/appinventor/components/src/com/google/appinventor/components/runtime/Session.java
+index ce2b12b..8a4f639 100644
+--- a/appinventor/components/src/com/google/appinventor/components/runtime/Session.java
++++ b/appinventor/components/src/com/google/appinventor/components/runtime/Session.java
+@@ -47,6 +47,10 @@ public final class Session extends AndroidNonvisibleComponent {
+   private String userKey = "auth_user";
+   private String loginScreen = "Login";
+ 
++  private String expiryKey() {
++    return tokenKey + "_expires";
++  }
++
+   /**
+    * Creates a new Session component.
+    *
+@@ -143,10 +147,65 @@ public final class Session extends AndroidNonvisibleComponent {
+    * @param userId  the user ID from your server
+    */
+   @SimpleFunction(description = "Saves the sign-in token and the user ID in SecureStorage. "
+-      + "Call it after your server accepts the sign-in.")
++      + "Call it after your server accepts the sign-in. The session has no expiry time.")
+   public void SaveSession(String token, String userId) {
+     storage.Save(tokenKey, token == null ? "" : token);
+     storage.Save(userKey, userId == null ? "" : userId);
++    storage.Remove(expiryKey());
++  }
++
++  /**
++   * Saves the sign-in token, the user ID, and an expiry time. After lifetimeSeconds, 
++   * IsSignedIn and Restore return false and GetToken returns empty text. Use 0 or a negative 
++   * number for a session that does not expire.
++   *
++   * @param token  the sign-in token from your server
++   * @param userId  the user ID from your server
++   * @param lifetimeSeconds  seconds until the session expires, or 0 for no expiry
++   */
++  @SimpleFunction(description = "Saves the sign-in token, the user ID, and an expiry time. "
++      + "After lifetimeSeconds, IsSignedIn and Restore return false and GetToken returns "
++      + "empty text. Use 0 or a negative number for a session that does not expire. This "
++      + "does not refresh the token; check IsExpired and get a new token from your server.")
++  public void SaveSessionFor(String token, String userId, long lifetimeSeconds) {
++    SaveSession(token, userId);
++    if (lifetimeSeconds > 0) {
++      long seconds = Math.min(lifetimeSeconds, Long.MAX_VALUE / 2000L);
++      long expiresAt = System.currentTimeMillis() + seconds * 1000L;
++      storage.Save(expiryKey(), Long.toString(expiresAt));
++    }
++  }
++
++  /**
++   * Returns the saved expiry time in milliseconds since 1970, or 0 when there is no expiry.
++   *
++   * @return  the expiry time in milliseconds, or 0
++   */
++  @SimpleFunction(description = "Returns the saved expiry time in milliseconds since 1970, "
++      + "or 0 when the session has no expiry.")
++  public long ExpiresAt() {
++    String raw = storage.Get(expiryKey(), "");
++    if (raw == null || raw.isEmpty()) {
++      return 0L;
++    }
++    try {
++      return Long.parseLong(raw);
++    } catch (NumberFormatException e) {
++      return 0L;
++    }
++  }
++
++  /**
++   * Returns true when the saved session has an expiry time that has passed.
++   *
++   * @return  true if the expiry time is set and has passed
++   */
++  @SimpleFunction(description = "Returns true when the saved session has an expiry time that "
++      + "has passed. Use it to start a token refresh, then call SaveSession or "
++      + "SaveSessionFor with the new token.")
++  public boolean IsExpired() {
++    long expiresAt = ExpiresAt();
++    return expiresAt > 0 && System.currentTimeMillis() >= expiresAt;
+   }
+ 
+   /**
+@@ -167,10 +226,10 @@ public final class Session extends AndroidNonvisibleComponent {
+    * @return  true if a saved token exists
+    */
+   @SimpleFunction(description = "Returns true when a non-empty token is saved in "
+-      + "SecureStorage.")
++      + "SecureStorage and the session is not expired.")
+   public boolean IsSignedIn() {
+     String token = storage.Get(tokenKey, "");
+-    return token != null && !token.isEmpty();
++    return token != null && !token.isEmpty() && !IsExpired();
+   }
+ 
+   /**
+@@ -179,8 +238,11 @@ public final class Session extends AndroidNonvisibleComponent {
+    * @return  the saved token
+    */
+   @SimpleFunction(description = "Returns the saved sign-in token, or empty text when there is "
+-      + "no token.")
++      + "no token or the session is expired.")
+   public String GetToken() {
++    if (!IsSignedIn()) {
++      return "";
++    }
+     String token = storage.Get(tokenKey, "");
+     return token == null ? "" : token;
+   }
+@@ -201,12 +263,13 @@ public final class Session extends AndroidNonvisibleComponent {
+    * Removes the saved token and user ID from SecureStorage and fires the SignedOut event.
+    * Call it when the user taps Sign out or when the server rejects the token.
+    */
+-  @SimpleFunction(description = "Removes the saved token and user ID from SecureStorage and "
+-      + "fires the SignedOut event. Call it when the user signs out or the server rejects "
+-      + "the token.")
++  @SimpleFunction(description = "Removes the saved token, user ID, and expiry time from "
++      + "SecureStorage and fires the SignedOut event. Call it when the user signs out or the "
++      + "server rejects the token.")
+   public void SignOut() {
+     storage.Remove(tokenKey);
+     storage.Remove(userKey);
++    storage.Remove(expiryKey());
+     SignedOut();
+   }
+ 
