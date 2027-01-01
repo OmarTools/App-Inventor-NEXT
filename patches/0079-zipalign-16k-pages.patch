@@ -1,0 +1,18 @@
+diff --git a/appinventor/buildserver/src/com/google/appinventor/buildserver/tasks/android/RunZipAlign.java b/appinventor/buildserver/src/com/google/appinventor/buildserver/tasks/android/RunZipAlign.java
+index 01d28f5..fb452ce 100644
+--- a/appinventor/buildserver/src/com/google/appinventor/buildserver/tasks/android/RunZipAlign.java
++++ b/appinventor/buildserver/src/com/google/appinventor/buildserver/tasks/android/RunZipAlign.java
+@@ -26,9 +26,11 @@ public class RunZipAlign implements AndroidTask {
+     }
+ 
+     File zipAlignedApk = new File(context.getPaths().getTmpDir(), "zipaligned.apk");
+-    // zipalign -f 4 infile.zip outfile.zip
++    // zipalign -f -P 16 4 infile.zip outfile.zip
++    // -P 16 page-aligns uncompressed .so files to 16 KB, as Android 15+ and
++    // Google Play require for 16 KB memory page devices.
+     String[] zipAlignCommandLine = {
+-        zipAlignTool, "-f", "4",
++        zipAlignTool, "-f", "-P", "16", "4",
+         context.getPaths().getDeployFile().getAbsolutePath(),
+         zipAlignedApk.getAbsolutePath()
+     };
