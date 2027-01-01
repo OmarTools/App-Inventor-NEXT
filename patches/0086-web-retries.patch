@@ -1,0 +1,160 @@
+diff --git a/appinventor/components/src/com/google/appinventor/components/runtime/Web.java b/appinventor/components/src/com/google/appinventor/components/runtime/Web.java
+index c3db17a..ca214b7 100644
+--- a/appinventor/components/src/com/google/appinventor/components/runtime/Web.java
++++ b/appinventor/components/src/com/google/appinventor/components/runtime/Web.java
+@@ -170,6 +170,8 @@ public class Web extends AndroidNonvisibleComponent implements Component,
+     final boolean saveResponse;
+     final String responseFileName;
+     final int timeout;
++    final int maxRetries;
++    final int retryDelayMs;
+     final Map<String, List<String>> requestHeaders;
+     final Map<String, List<String>> cookies;
+ 
+@@ -185,6 +187,8 @@ public class Web extends AndroidNonvisibleComponent implements Component,
+       saveResponse = web.saveResponse;
+       responseFileName = web.responseFileName;
+       timeout = web.timeout;
++      maxRetries = web.maxRetries;
++      retryDelayMs = web.retryDelayMs;
+       requestHeaders = processRequestHeaders(
+           overrideHeaders == null ? web.requestHeaders : overrideHeaders);
+ 
+@@ -231,6 +235,8 @@ public class Web extends AndroidNonvisibleComponent implements Component,
+   private boolean saveResponse;
+   private String responseFileName = "";
+   private int timeout = 0;
++  private int maxRetries = 0;
++  private int retryDelayMs = 1000;
+ 
+   // whether we have permission to manipulate external storage (read and write, separately)
+   // requests may need different combinations of permissions, so consider these independently.
+@@ -445,6 +451,59 @@ public class Web extends AndroidNonvisibleComponent implements Component,
+     this.timeout = timeout;
+   }
+ 
++  /**
++   * Returns the number of times a request is retried after a connection error or a timeout.
++   * The default is 0 (no retries). The value is limited to 0 through 10.
++   */
++  @SimpleProperty(category = PropertyCategory.BEHAVIOR,
++      description = "The number of times a request is retried after a connection error or a " +
++          "timeout. The default is 0 (no retries). Values are limited to 0 through 10. " +
++          "HTTP error codes such as 500 are responses, not errors, and are not retried.")
++  public int MaxRetries() {
++    return maxRetries;
++  }
++
++  /**
++   * Sets the number of retries after a connection error or a timeout.
++   *
++   * @param retries  the number of retries, 0 through 10
++   */
++  @DesignerProperty(editorType = PropertyTypeConstants.PROPERTY_TYPE_NON_NEGATIVE_INTEGER,
++      defaultValue = "0")
++  @SimpleProperty
++  public void MaxRetries(int retries) {
++    if (retries < 0) {
++      throw new IllegalArgumentError("Web MaxRetries must be a non-negative integer.");
++    }
++    this.maxRetries = Math.min(retries, 10);
++  }
++
++  /**
++   * Returns the base delay in milliseconds before the first retry. Each later retry waits twice
++   * as long, up to 60 seconds. The default is 1000.
++   */
++  @SimpleProperty(category = PropertyCategory.BEHAVIOR,
++      description = "The base delay in milliseconds before the first retry. Each later retry " +
++          "waits twice as long, up to 60000 milliseconds (60 seconds). The default is 1000.")
++  public int RetryDelayMs() {
++    return retryDelayMs;
++  }
++
++  /**
++   * Sets the base delay in milliseconds before the first retry.
++   *
++   * @param delayMs  the delay in milliseconds, 0 through 60000
++   */
++  @DesignerProperty(editorType = PropertyTypeConstants.PROPERTY_TYPE_NON_NEGATIVE_INTEGER,
++      defaultValue = "1000")
++  @SimpleProperty
++  public void RetryDelayMs(int delayMs) {
++    if (delayMs < 0) {
++      throw new IllegalArgumentError("Web RetryDelayMs must be a non-negative integer.");
++    }
++    this.retryDelayMs = Math.min(delayMs, 60000);
++  }
++
+   @SimpleFunction(description = "Clears all cookies for this Web component.")
+   public void ClearCookies() {
+     if (cookieHandler != null) {
+@@ -1373,9 +1432,14 @@ public class Web extends AndroidNonvisibleComponent implements Component,
+     }
+ 
+     try {
+-      // Open the connection.
+-      HttpURLConnection connection = openConnection(webProps, httpVerb);
+-      if (connection != null) {
++      // Retry connection errors and timeouts when MaxRetries is greater than 0.
++      final int maxAttempts = 1 + Math.min(Math.max(webProps.maxRetries, 0), 10);
++      for (int attempt = 1; ; attempt++) {
++        // Open the connection.
++        HttpURLConnection connection = openConnection(webProps, httpVerb);
++        if (connection == null) {
++          break;
++        }
+         try {
+           if (postData != null) {
+             writeRequestData(connection, postData);
+@@ -1432,7 +1496,11 @@ public class Web extends AndroidNonvisibleComponent implements Component,
+             // TODO: have a different interface?
+             notifyDataObservers(null, null);
+           }
++          break;
+         } catch (SocketTimeoutException e) {
++          if (attempt < maxAttempts && waitBeforeRetry(webProps, attempt)) {
++            continue;
++          }
+           // Dispatch timeout event.
+           activity.runOnUiThread(new Runnable() {
+               @Override
+@@ -1441,6 +1509,11 @@ public class Web extends AndroidNonvisibleComponent implements Component,
+               }
+             });
+           throw new RequestTimeoutException();
++        } catch (IOException e) {
++          if (attempt < maxAttempts && waitBeforeRetry(webProps, attempt)) {
++            continue;
++          }
++          throw e;
+         } finally {
+           connection.disconnect();
+         }
+@@ -1579,6 +1652,26 @@ public class Web extends AndroidNonvisibleComponent implements Component,
+     }
+   }
+ 
++  /**
++   * Waits before the next retry attempt. The delay grows as retryDelayMs * 2^(attempt - 1),
++   * limited to 60 seconds. Returns true after the wait; returns false if the thread was
++   * interrupted (the interrupt flag is set again).
++   */
++  private static boolean waitBeforeRetry(CapturedProperties webProps, int attempt) {
++    long base = Math.min(Math.max(webProps.retryDelayMs, 0), 60000);
++    long delay = base << Math.min(attempt - 1, 6);
++    delay = Math.min(delay, 60000);
++    if (delay > 0) {
++      try {
++        Thread.sleep(delay);
++      } catch (InterruptedException e) {
++        Thread.currentThread().interrupt();
++        return false;
++      }
++    }
++    return true;
++  }
++
+   /**
+    * Converts the response headers from the connection into a YailList of [name, value]
+    * sublists. The status line (null key) is skipped.
