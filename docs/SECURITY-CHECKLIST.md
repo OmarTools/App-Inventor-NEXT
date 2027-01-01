@@ -104,7 +104,10 @@ If a key must stay in the app (for example a map or API key), limit it.
 
 - `SecureStorage` (patch 0080) stores tokens with Android Keystore encryption.
 - `Web` can send a token in a header with the global `RequestHeaders` list, for example
-  `["Authorization", "Bearer <token>"]`, or as an API key header.
+  `["Authorization", "Bearer <token>"]`, or as an API key header. Use
+  `GetWithHeaders(url, headers)` or `PostTextWithHeaders(url, text, headers)` to send headers
+  for one request without changing `RequestHeaders`. Use the `GotResponseHeaders` event to
+  read the response headers.
 - Google Sign-In, Firebase Auth, and Supabase components are not part of the core yet.
   Use `Web` and a backend you trust until those components exist.
 - The editor's own account is only for the local editor. It is not an app sign-in system.

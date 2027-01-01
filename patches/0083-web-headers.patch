@@ -1,0 +1,208 @@
+diff --git a/appinventor/components/src/com/google/appinventor/components/runtime/Web.java b/appinventor/components/src/com/google/appinventor/components/runtime/Web.java
+index 16469cf..c3db17a 100644
+--- a/appinventor/components/src/com/google/appinventor/components/runtime/Web.java
++++ b/appinventor/components/src/com/google/appinventor/components/runtime/Web.java
+@@ -174,13 +174,19 @@ public class Web extends AndroidNonvisibleComponent implements Component,
+     final Map<String, List<String>> cookies;
+ 
+     CapturedProperties(Web web) throws MalformedURLException, InvalidRequestHeadersException {
+-      urlString = web.urlString;
++      this(web, web.urlString, web.requestHeaders);
++    }
++
++    CapturedProperties(Web web, String overrideUrl, YailList overrideHeaders)
++        throws MalformedURLException, InvalidRequestHeadersException {
++      urlString = overrideUrl;
+       url = new URL(urlString);
+       allowCookies = web.allowCookies;
+       saveResponse = web.saveResponse;
+       responseFileName = web.responseFileName;
+       timeout = web.timeout;
+-      requestHeaders = processRequestHeaders(web.requestHeaders);
++      requestHeaders = processRequestHeaders(
++          overrideHeaders == null ? web.requestHeaders : overrideHeaders);
+ 
+       Map<String, List<String>> cookiesTemp = null;
+       if (allowCookies && web.cookieHandler != null) {
+@@ -480,6 +486,85 @@ public class Web extends AndroidNonvisibleComponent implements Component,
+     AsynchUtil.runAsynchronously(lastTask);
+   }
+ 
++  /**
++   * Performs an HTTP GET request to the given URL with the given request headers.
++   *
++   *   The headers list uses the same two-element sublist format as RequestHeaders and applies
++   * only to this request. The RequestHeaders property does not change.
++   *
++   *   If the SaveResponse property is true, the response will be saved in a file
++   * and the GotFile event will be triggered. Otherwise the GotText event will be triggered.
++   *
++   * @param url the URL for the GET request
++   * @param headers the request headers, a list of [name, value] sublists
++   */
++  @SimpleFunction(description = "Performs an HTTP GET request to the given URL with the given "
++      + "request headers. The headers list uses the same two-element sublist format as "
++      + "RequestHeaders and applies only to this request; the RequestHeaders property does "
++      + "not change. If SaveResponse is true, GotFile is triggered; otherwise GotText is "
++      + "triggered.")
++  public void GetWithHeaders(String url, YailList headers) {
++    final String METHOD = "GetWithHeaders";
++    final CapturedProperties webProps = capturePropertyValues(METHOD, url, headers);
++    if (webProps == null) {
++      return;
++    }
++
++    lastTask = new FutureTask<Void>(new Runnable() {
++      @Override
++      public void run() {
++        performRequest(webProps, null, null, "GET", METHOD);
++      }
++    }, null);
++
++    AsynchUtil.runAsynchronously(lastTask);
++  }
++
++  /**
++   * Performs an HTTP POST request to the given URL with the given text and request headers.
++   *
++   *   The text is encoded using UTF-8. The headers list uses the same two-element sublist
++   * format as RequestHeaders and applies only to this request. The RequestHeaders property
++   * does not change.
++   *
++   *   If the SaveResponse property is true, the response will be saved in a file
++   * and the GotFile event will be triggered. Otherwise the GotText event will be triggered.
++   *
++   * @param url the URL for the POST request
++   * @param text the text data for the POST request
++   * @param headers the request headers, a list of [name, value] sublists
++   */
++  @SimpleFunction(description = "Performs an HTTP POST request to the given URL with the given "
++      + "text (UTF-8) and request headers. The headers list uses the same two-element sublist "
++      + "format as RequestHeaders and applies only to this request; the RequestHeaders "
++      + "property does not change. If SaveResponse is true, GotFile is triggered; otherwise "
++      + "GotText is triggered.")
++  public void PostTextWithHeaders(String url, final String text, YailList headers) {
++    final String METHOD = "PostTextWithHeaders";
++    final CapturedProperties webProps = capturePropertyValues(METHOD, url, headers);
++    if (webProps == null) {
++      return;
++    }
++    final String body = text == null ? "" : text;
++
++    lastTask = new FutureTask<Void>(new Runnable() {
++      @Override
++      public void run() {
++        byte[] requestData;
++        try {
++          requestData = body.getBytes("UTF-8");
++        } catch (UnsupportedEncodingException e) {
++          form.dispatchErrorOccurredEvent(Web.this, METHOD,
++              ErrorMessages.ERROR_WEB_UNSUPPORTED_ENCODING, "UTF-8");
++          return;
++        }
++        performRequest(webProps, requestData, null, "POST", METHOD);
++      }
++    }, null);
++
++    AsynchUtil.runAsynchronously(lastTask);
++  }
++
+   /**
+    * Performs an HTTP POST request using the Url property and the specified text.
+    *
+@@ -845,6 +930,20 @@ public class Web extends AndroidNonvisibleComponent implements Component,
+     EventDispatcher.dispatchEvent(this, "GotFile", url, responseCode, responseType, fileName);
+   }
+ 
++  /**
++   * Event indicating that the server sent its response headers. It fires before GotText or
++   * GotFile when a response arrives.
++   *
++   * @param url the URL used for the request
++   * @param headers a list of [name, value] sublists, one for each header value
++   */
++  @SimpleEvent(description = "The server sent its response headers. The headers list has one "
++      + "two-element sublist [name, value] for each header value. It fires before GotText or "
++      + "GotFile when a response arrives.")
++  public void GotResponseHeaders(String url, YailList headers) {
++    EventDispatcher.dispatchEvent(this, "GotResponseHeaders", url, headers);
++  }
++
+   /**
+    * Event indicating that a request has timed out.
+    *
+@@ -1288,6 +1387,13 @@ public class Web extends AndroidNonvisibleComponent implements Component,
+           final int responseCode = connection.getResponseCode();
+           final String responseType = getResponseType(connection);
+           processResponseCookies(connection);
++          final YailList responseHeaders = getResponseHeaders(connection);
++          activity.runOnUiThread(new Runnable() {
++              @Override
++              public void run() {
++                GotResponseHeaders(webProps.urlString, responseHeaders);
++              }
++            });
+ 
+           if (saveResponse) {
+             final String path = saveResponseContent(connection, webProps.responseFileName,
+@@ -1353,7 +1459,7 @@ public class Web extends AndroidNonvisibleComponent implements Component,
+       int message;
+       String[] args;
+       //noinspection IfCanBeSwitch
+-      if (method.equals("Get")) {
++      if (method.equals("Get") || method.equals("GetWithHeaders")) {
+         message = ErrorMessages.ERROR_WEB_UNABLE_TO_GET;
+         args = new String[] { webProps.urlString };
+       } else if (method.equals("Delete")) {
+@@ -1473,6 +1579,27 @@ public class Web extends AndroidNonvisibleComponent implements Component,
+     }
+   }
+ 
++  /**
++   * Converts the response headers from the connection into a YailList of [name, value]
++   * sublists. The status line (null key) is skipped.
++   */
++  private static YailList getResponseHeaders(HttpURLConnection connection) {
++    List<Object> pairs = new ArrayList<>();
++    Map<String, List<String>> fields = connection.getHeaderFields();
++    if (fields != null) {
++      for (Map.Entry<String, List<String>> entry : fields.entrySet()) {
++        String name = entry.getKey();
++        if (name == null || entry.getValue() == null) {
++          continue;
++        }
++        for (String value : entry.getValue()) {
++          pairs.add(YailList.makeList(new Object[] { name, value == null ? "" : value }));
++        }
++      }
++    }
++    return YailList.makeList(pairs);
++  }
++
+   private static String getResponseType(HttpURLConnection connection) {
+     String responseType = connection.getContentType();
+     return (responseType != null) ? responseType : "";
+@@ -1649,11 +1776,21 @@ public class Web extends AndroidNonvisibleComponent implements Component,
+    * @param functionName the name of the function, used when dispatching errors
+    */
+   private CapturedProperties capturePropertyValues(String functionName) {
++    return capturePropertyValues(functionName, null, null);
++  }
++
++  /*
++   * Captures property values with an optional URL and header list for a single request.
++   * A null override uses the current property value.
++   */
++  private CapturedProperties capturePropertyValues(String functionName, String overrideUrl,
++      YailList overrideHeaders) {
++    String targetUrl = overrideUrl == null ? urlString : overrideUrl;
+     try {
+-      return new CapturedProperties(this);
++      return new CapturedProperties(this, targetUrl, overrideHeaders);
+     } catch (MalformedURLException e) {
+       form.dispatchErrorOccurredEvent(this, functionName,
+-          ErrorMessages.ERROR_WEB_MALFORMED_URL, urlString);
++          ErrorMessages.ERROR_WEB_MALFORMED_URL, targetUrl);
+     } catch (InvalidRequestHeadersException e) {
+       form.dispatchErrorOccurredEvent(this, functionName, e.errorNumber, e.index);
+     }
