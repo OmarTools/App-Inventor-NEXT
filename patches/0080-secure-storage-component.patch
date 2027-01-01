@@ -1,0 +1,236 @@
+diff --git b/appinventor/components/src/com/google/appinventor/components/runtime/SecureStorage.java b/appinventor/components/src/com/google/appinventor/components/runtime/SecureStorage.java
+new file mode 100644
+index 0000000..894e8d9
+--- /dev/null
++++ b/appinventor/components/src/com/google/appinventor/components/runtime/SecureStorage.java
+@@ -0,0 +1,230 @@
++// -*- mode: java; c-basic-offset: 2 -*-
++// Copyright 2026 App Inventor-NEXT contributors
++// Released under the Apache License, Version 2.0
++// http://www.apache.org/licenses/LICENSE-2.0
++
++package com.google.appinventor.components.runtime;
++
++import android.app.Activity;
++import android.content.Context;
++import android.content.SharedPreferences;
++import android.os.Build;
++import android.security.keystore.KeyGenParameterSpec;
++import android.security.keystore.KeyProperties;
++import android.util.Base64;
++import android.util.Log;
++import com.google.appinventor.components.annotations.DesignerComponent;
++import com.google.appinventor.components.annotations.SimpleFunction;
++import com.google.appinventor.components.annotations.SimpleObject;
++import com.google.appinventor.components.common.ComponentCategory;
++import com.google.appinventor.components.runtime.util.YailList;
++import java.io.IOException;
++import java.nio.charset.StandardCharsets;
++import java.security.GeneralSecurityException;
++import java.security.KeyStore;
++import java.util.ArrayList;
++import java.util.Map;
++import javax.crypto.Cipher;
++import javax.crypto.KeyGenerator;
++import javax.crypto.SecretKey;
++import javax.crypto.spec.GCMParameterSpec;
++
++/**
++ * A small key-value store for secret values such as API tokens, saved with encryption.
++ *
++ * <p>On Android 6.0 (API 23) and newer, each value is encrypted with AES-256-GCM using a key
++ * that the Android Keystore keeps on the device. Only the encrypted text is written to the
++ * app's private storage. On older Android versions the Android Keystore cannot make AES keys,
++ * so the values are stored without encryption.
++ *
++ * <p>Values are removed when the user clears the app data or uninstalls the app. Do not use
++ * this component for large data; keep small values only.
++ */
++@DesignerComponent(version = 1,
++    nonVisible = true,
++    description = "Stores small secret values, such as API tokens, encrypted on the phone. On "
++        + "Android 6.0 and newer, values are encrypted with a key kept in the Android Keystore. "
++        + "On older Android versions values are saved without encryption. Use Save, Get, "
++        + "HasKey, Remove, Clear, and Keys.",
++    category = ComponentCategory.STORAGE,
++    iconName = "images/tinyDB.png")
++@SimpleObject
++public final class SecureStorage extends AndroidNonvisibleComponent {
++
++  private static final String LOG_TAG = "SecureStorage";
++  private static final String PREFS_NAME = "AppInventorSecureStorage";
++  private static final String KEY_ALIAS = "AppInventorSecureStorageKey";
++  private static final String PREFIX_ENC = "enc1:";
++  private static final String PREFIX_PLAIN = "plain:";
++  private static final String TRANSFORMATION = "AES/GCM/NoPadding";
++  private static final int GCM_TAG_BITS = 128;
++  private static final int GCM_IV_BYTES = 12;
++
++  private final SharedPreferences preferences;
++
++  /**
++   * Creates a new SecureStorage component.
++   *
++   * @param container  container, the component will be placed in
++   */
++  public SecureStorage(ComponentContainer container) {
++    super(container.$form());
++    Activity activity = container.$context();
++    preferences = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
++  }
++
++  /**
++   * Saves a value under a key. On Android 6.0 and newer the value is encrypted before it is
++   * written to the phone. When encryption fails, the value is not saved.
++   *
++   * @param key  the key to save under
++   * @param value  the secret value to save
++   */
++  @SimpleFunction(description = "Saves a value under a key. On Android 6.0 and newer the value "
++      + "is encrypted with a key kept in the Android Keystore before it is written to private "
++      + "app storage. When encryption fails, the value is not saved.")
++  public void Save(String key, String value) {
++    if (key == null || key.isEmpty()) {
++      return;
++    }
++    String text = value == null ? "" : value;
++    String stored;
++    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
++      stored = encrypt(text);
++      if (stored == null) {
++        return;
++      }
++    } else {
++      stored = PREFIX_PLAIN + text;
++    }
++    preferences.edit().putString(key, stored).apply();
++  }
++
++  /**
++   * Returns the value saved under a key, or defaultValue when the key is missing or the value
++   * cannot be decrypted.
++   *
++   * @param key  the key to look up
++   * @param defaultValue  the value to return when the key is missing or cannot be read
++   * @return  the saved value or defaultValue
++   */
++  @SimpleFunction(description = "Returns the value saved under a key. Returns defaultValue "
++      + "when the key is missing or the value cannot be decrypted.")
++  public String Get(String key, String defaultValue) {
++    if (key == null || key.isEmpty()) {
++      return defaultValue;
++    }
++    String stored = preferences.getString(key, null);
++    if (stored == null) {
++      return defaultValue;
++    }
++    if (stored.startsWith(PREFIX_ENC)) {
++      String decrypted = decrypt(stored.substring(PREFIX_ENC.length()));
++      return decrypted == null ? defaultValue : decrypted;
++    }
++    if (stored.startsWith(PREFIX_PLAIN)) {
++      return stored.substring(PREFIX_PLAIN.length());
++    }
++    return stored;
++  }
++
++  /**
++   * Returns true when a value is saved under the key.
++   *
++   * @param key  the key to look up
++   * @return  true if the key exists
++   */
++  @SimpleFunction(description = "Returns true when a value is saved under the key.")
++  public boolean HasKey(String key) {
++    return key != null && preferences.contains(key);
++  }
++
++  /**
++   * Removes the value saved under the key.
++   *
++   * @param key  the key to remove
++   */
++  @SimpleFunction(description = "Removes the value saved under the key.")
++  public void Remove(String key) {
++    if (key != null) {
++      preferences.edit().remove(key).apply();
++    }
++  }
++
++  /**
++   * Removes all saved values.
++   */
++  @SimpleFunction(description = "Removes all saved values.")
++  public void Clear() {
++    preferences.edit().clear().apply();
++  }
++
++  /**
++   * Returns a list of all saved keys.
++   *
++   * @return  a list of keys
++   */
++  @SimpleFunction(description = "Returns a list of all saved keys.")
++  public YailList Keys() {
++    Map<String, ?> all = preferences.getAll();
++    return YailList.makeList(new ArrayList<Object>(all.keySet()));
++  }
++
++  private String encrypt(String value) {
++    try {
++      Cipher cipher = Cipher.getInstance(TRANSFORMATION);
++      cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey());
++      byte[] iv = cipher.getIV();
++      if (iv == null || iv.length != GCM_IV_BYTES) {
++        Log.e(LOG_TAG, "Unexpected GCM IV length");
++        return null;
++      }
++      byte[] encrypted = cipher.doFinal(value.getBytes(StandardCharsets.UTF_8));
++      return PREFIX_ENC + Base64.encodeToString(iv, Base64.NO_WRAP) + ":"
++          + Base64.encodeToString(encrypted, Base64.NO_WRAP);
++    } catch (Exception e) {
++      Log.e(LOG_TAG, "Unable to encrypt value", e);
++      return null;
++    }
++  }
++
++  private String decrypt(String payload) {
++    try {
++      int separator = payload.indexOf(':');
++      if (separator <= 0) {
++        return null;
++      }
++      byte[] iv = Base64.decode(payload.substring(0, separator), Base64.NO_WRAP);
++      byte[] encrypted = Base64.decode(payload.substring(separator + 1), Base64.NO_WRAP);
++      if (iv.length != GCM_IV_BYTES) {
++        return null;
++      }
++      Cipher cipher = Cipher.getInstance(TRANSFORMATION);
++      cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), new GCMParameterSpec(GCM_TAG_BITS, iv));
++      return new String(cipher.doFinal(encrypted), StandardCharsets.UTF_8);
++    } catch (Exception e) {
++      Log.e(LOG_TAG, "Unable to decrypt value", e);
++      return null;
++    }
++  }
++
++  private SecretKey getOrCreateKey() throws GeneralSecurityException, IOException {
++    KeyStore keyStore = KeyStore.getInstance("AndroidKeyStore");
++    keyStore.load(null);
++    if (keyStore.containsAlias(KEY_ALIAS)) {
++      java.security.Key key = keyStore.getKey(KEY_ALIAS, null);
++      if (key instanceof SecretKey) {
++        return (SecretKey) key;
++      }
++    }
++    KeyGenerator generator =
++        KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
++    generator.init(new KeyGenParameterSpec.Builder(KEY_ALIAS,
++        KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
++        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
++        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
++        .setKeySize(256)
++        .build());
++    return generator.generateKey();
++  }
++}
