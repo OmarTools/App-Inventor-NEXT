@@ -154,7 +154,7 @@ logs/                 server and PostgreSQL logs
 | `patches/` | Ordered patches for the upstream App Inventor source tree |
 | `mcp/` | Dependency-free MCP server, tests, exe, and setup notes |
 | `tools/` | Launcher, release packager, template authoring tool, and tests |
-| `docs/` | License review, trademark notes, and branding rules |
+| `docs/` | License review, trademark notes, branding rules, and the backend security checklist ([docs/SECURITY-CHECKLIST.md](docs/SECURITY-CHECKLIST.md)) |
 | `LICENSE` / `NOTICE` | Apache License 2.0 and fork attribution |
 
 ## Status
