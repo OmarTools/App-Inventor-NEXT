@@ -8,7 +8,7 @@
   <img alt="Platform: Windows x64" src="https://img.shields.io/badge/Platform-Windows_x64-22d3ee?style=for-the-badge&labelColor=0b1026">
   <img alt="Templates: 20" src="https://img.shields.io/badge/Templates-20-8b5cf6?style=for-the-badge&labelColor=0b1026">
   <img alt="MCP server 0.13.0" src="https://img.shields.io/badge/MCP-0.13.0-8b5cf6?style=for-the-badge&labelColor=0b1026">
-  <img alt="Patches: 77" src="https://img.shields.io/badge/Patches-77-ec4899?style=for-the-badge&labelColor=0b1026">
+  <img alt="Patches: 78" src="https://img.shields.io/badge/Patches-78-ec4899?style=for-the-badge&labelColor=0b1026">
 </p>
 
 <h1 align="center">Build apps with blocks. Run the editor on your PC.</h1>
@@ -36,7 +36,7 @@ The release includes:
 | `AppInventor-NEXT-Local-Windows.zip` | 406 MB | Full local editor: Jetty, PostgreSQL, Java 21 runtime, buildserver, launcher, 20 templates |
 | `AppInventor-NEXT.exe` | 9.2 MB | Launcher only, for a portable folder that is already set up |
 | `AppInventorNEXT-MCP.exe` | 9.3 MB | One-file MCP server for AI coding tools |
-| `AppInventor-NEXT-v0.1.18-patches.zip` | 24 MB | All 77 patches for the upstream source tree |
+| `AppInventor-NEXT-v0.1.19-patches.zip` | 24 MB | All 78 patches for the upstream source tree |
 
 ### Run it
 
@@ -70,7 +70,8 @@ Keep the console window open. Press `Ctrl+C` to stop the server.
 - **Splash screen** — the new non-visible `Splash` component shows a full screen splash with a logo, the app name, and a background color. `Show(logo, backgroundColor, minimumMillis, keepUntilReady)` shows it, and `Done()` hides it when data or login is ready.
 - **Android 12+ splash theme and themed icon** — built apps now get a `values-v31` theme with the app primary color and the launcher icon for the Android 12+ system splash screen. The adaptive icon has a new monochrome layer for Android 13+ themed icons, and its background color is now the app primary color (was white).
 - **Theme bar colors** — built apps now set the status bar and navigation bar color to the app's `PrimaryColorDark`. On Android 6+ a light bar automatically gets dark status bar icons.
-- **Hardened server and buildserver** — 77 patches for URL fetching, uploads, cookies, build callbacks, dependencies, logging, and more.
+- **Onboarding pages** — the new non-visible `Onboarding` component (User Interface palette) shows a full screen first-run introduction with a few pages. Each page has a title, a text, and an optional image asset. Use `Show(pages)` or `ShowOnce(pages)`; the user taps Next or Skip, and the `Finished` event fires. `HasFinished()` and `Reset()` read and clear the saved flag, and the `Remember` property sets whether finishing saves it.
+- **Hardened server and buildserver** — 78 patches for URL fetching, uploads, cookies, build callbacks, dependencies, logging, and more.
 - **MCP server** — gives AI coding tools grounded facts about components, blocks, docs, templates, and `.aia` files.
 
 ## MCP server

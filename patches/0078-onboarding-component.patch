@@ -1,0 +1,400 @@
+diff --git b/appinventor/components/src/com/google/appinventor/components/runtime/Onboarding.java b/appinventor/components/src/com/google/appinventor/components/runtime/Onboarding.java
+new file mode 100644
+index 0000000..dbf11a2
+--- /dev/null
++++ b/appinventor/components/src/com/google/appinventor/components/runtime/Onboarding.java
+@@ -0,0 +1,394 @@
++// -*- mode: java; c-basic-offset: 2 -*-
++// Copyright 2026 App Inventor-NEXT contributors
++// Released under the Apache License, Version 2.0
++// http://www.apache.org/licenses/LICENSE-2.0
++
++package com.google.appinventor.components.runtime;
++
++import android.app.Activity;
++import android.content.Context;
++import android.content.SharedPreferences;
++import android.graphics.Color;
++import android.graphics.Typeface;
++import android.graphics.drawable.Drawable;
++import android.os.Handler;
++import android.util.Log;
++import android.view.Gravity;
++import android.view.View;
++import android.view.ViewGroup;
++import android.widget.Button;
++import android.widget.FrameLayout;
++import android.widget.ImageView;
++import android.widget.LinearLayout;
++import android.widget.TextView;
++import com.google.appinventor.components.annotations.DesignerComponent;
++import com.google.appinventor.components.annotations.DesignerProperty;
++import com.google.appinventor.components.annotations.PropertyCategory;
++import com.google.appinventor.components.annotations.SimpleEvent;
++import com.google.appinventor.components.annotations.SimpleFunction;
++import com.google.appinventor.components.annotations.SimpleObject;
++import com.google.appinventor.components.annotations.SimpleProperty;
++import com.google.appinventor.components.common.ComponentCategory;
++import com.google.appinventor.components.common.PropertyTypeConstants;
++import com.google.appinventor.components.runtime.util.MediaUtil;
++import com.google.appinventor.components.runtime.util.YailDictionary;
++import com.google.appinventor.components.runtime.util.YailList;
++import java.io.IOException;
++import java.util.ArrayList;
++import java.util.List;
++import java.util.Map;
++
++/**
++ * A short first-run introduction with a few full screen pages.
++ *
++ * <p>Each page has a title, a text, and an optional image asset. The user taps Next to move
++ * forward, or Skip to close the introduction. On the last page the button says "Get started".
++ * The Finished event fires when the user closes the introduction.
++ *
++ * <p>Use ShowOnce to show the pages only the first time. The component then saves a flag on
++ * the phone, so later starts skip the introduction. HasFinished reads the flag and Reset
++ * clears it.
++ */
++@DesignerComponent(version = 1,
++    nonVisible = true,
++    description = "Shows a short first-run introduction with a few full screen pages. Each page "
++        + "has a title, a text, and an optional image asset. The user taps Next or Skip. "
++        + "ShowOnce shows the pages only one time and remembers this on the phone.",
++    category = ComponentCategory.USERINTERFACE,
++    iconName = "images/notifier.png")
++@SimpleObject
++public final class Onboarding extends AndroidNonvisibleComponent implements OnDestroyListener {
++
++  private static final String LOG_TAG = "Onboarding";
++  private static final String PREFS_NAME = "AppInventorOnboarding";
++  private static final String KEY_FINISHED = "finished";
++
++  private final Activity activity;
++  private final Handler handler;
++  private FrameLayout overlay;
++  private boolean remember = true;
++
++  private static final class Page {
++    final String title;
++    final String text;
++    final String image;
++
++    Page(String title, String text, String image) {
++      this.title = title == null ? "" : title;
++      this.text = text == null ? "" : text;
++      this.image = image == null ? "" : image;
++    }
++  }
++
++  /**
++   * Creates a new Onboarding component.
++   *
++   * @param container  container, the component will be placed in
++   */
++  public Onboarding(ComponentContainer container) {
++    super(container.$form());
++    activity = container.$context();
++    handler = new Handler();
++    form.registerForOnDestroy(this);
++  }
++
++  /**
++   * Shows a full screen introduction. Each item in pages is one page. A page is a list of
++   * three items (title, text, image asset name), or a dictionary with the keys Title, Text,
++   * and Image. The image asset is optional. The introduction covers the app and blocks taps
++   * until the user taps Skip or Get started.
++   *
++   * @param pages  list of pages to show
++   */
++  @SimpleFunction(description = "Shows a full screen introduction. Each item in pages is one "
++      + "page: a list of title, text, and image asset name, or a dictionary with the keys "
++      + "Title, Text, and Image. Leave the image empty for a text-only page. The Finished "
++      + "event fires when the user taps Skip or finishes the last page.")
++  public void Show(final YailList pages) {
++    handler.post(new Runnable() {
++      @Override
++      public void run() {
++        showNow(pages);
++      }
++    });
++  }
++
++  /**
++   * Shows the introduction only when the user has not finished it before and Remember is true.
++   * Use it in Screen.Initialize.
++   *
++   * @param pages  list of pages to show
++   */
++  @SimpleFunction(description = "Shows the introduction only when HasFinished is false. Use it "
++      + "in Screen.Initialize so returning users go straight to the app.")
++  public void ShowOnce(final YailList pages) {
++    if (!HasFinished()) {
++      Show(pages);
++    }
++  }
++
++  /**
++   * Returns true when the user finished or skipped the introduction and Remember is true.
++   *
++   * @return  true if the introduction was finished before
++   */
++  @SimpleFunction(description = "Returns true when the user finished or skipped the "
++      + "introduction and the flag is saved on the phone.")
++  public boolean HasFinished() {
++    return preferences().getBoolean(KEY_FINISHED, false);
++  }
++
++  /**
++   * Clears the saved finished flag, so ShowOnce shows the introduction again.
++   */
++  @SimpleFunction(description = "Clears the saved finished flag, so ShowOnce shows the "
++      + "introduction again.")
++  public void Reset() {
++    preferences().edit().remove(KEY_FINISHED).apply();
++  }
++
++  /**
++   * Returns true when the component saves the finished flag on the phone.
++   *
++   * @return  true if the finished flag is saved
++   */
++  @SimpleProperty(
++      category = PropertyCategory.BEHAVIOR,
++      description = "If true, finishing the introduction saves a flag on the phone, so "
++          + "ShowOnce does not show the pages again.")
++  public boolean Remember() {
++    return remember;
++  }
++
++  /**
++   * Sets whether finishing the introduction saves a flag on the phone.
++   *
++   * @param value  true to save the finished flag, false to not save it
++   */
++  @DesignerProperty(editorType = PropertyTypeConstants.PROPERTY_TYPE_BOOLEAN,
++      defaultValue = "True")
++  @SimpleProperty
++  public void Remember(boolean value) {
++    this.remember = value;
++  }
++
++  /**
++   * Indicates that the user finished or skipped the introduction.
++   */
++  @SimpleEvent(description = "The user finished the last page or tapped Skip.")
++  public void Finished() {
++    EventDispatcher.dispatchEvent(this, "Finished");
++  }
++
++  private SharedPreferences preferences() {
++    return activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
++  }
++
++  private void showNow(YailList pages) {
++    hideOverlay();
++    final List<Page> parsed = parsePages(pages);
++    if (parsed.isEmpty()) {
++      return;
++    }
++    ViewGroup content = activity.findViewById(android.R.id.content);
++    if (content == null) {
++      return;
++    }
++    float density = activity.getResources().getDisplayMetrics().density;
++
++    FrameLayout root = new FrameLayout(activity);
++    root.setBackgroundColor(Color.WHITE);
++    root.setClickable(true);
++
++    LinearLayout column = new LinearLayout(activity);
++    column.setOrientation(LinearLayout.VERTICAL);
++    column.setGravity(Gravity.CENTER_HORIZONTAL);
++    int pad = Math.round(28 * density);
++    column.setPadding(pad, pad, pad, pad);
++
++    final ImageView image = new ImageView(activity);
++    image.setScaleType(ImageView.ScaleType.FIT_CENTER);
++    column.addView(image, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
++        Math.round(180 * density)));
++
++    final TextView title = new TextView(activity);
++    title.setTextSize(24);
++    title.setTypeface(Typeface.DEFAULT_BOLD);
++    title.setTextColor(0xFF212121);
++    title.setGravity(Gravity.CENTER_HORIZONTAL);
++    LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
++        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
++    titleParams.topMargin = Math.round(20 * density);
++    column.addView(title, titleParams);
++
++    final TextView text = new TextView(activity);
++    text.setTextSize(16);
++    text.setTextColor(0xFF424242);
++    text.setGravity(Gravity.CENTER_HORIZONTAL);
++    LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(
++        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
++    textParams.topMargin = Math.round(12 * density);
++    column.addView(text, textParams);
++
++    final TextView indicator = new TextView(activity);
++    indicator.setTextSize(13);
++    indicator.setTextColor(0xFF757575);
++    indicator.setGravity(Gravity.CENTER_HORIZONTAL);
++    LinearLayout.LayoutParams indicatorParams = new LinearLayout.LayoutParams(
++        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
++    indicatorParams.topMargin = Math.round(16 * density);
++    column.addView(indicator, indicatorParams);
++
++    LinearLayout buttons = new LinearLayout(activity);
++    buttons.setOrientation(LinearLayout.HORIZONTAL);
++    buttons.setGravity(Gravity.CENTER);
++    LinearLayout.LayoutParams buttonsParams = new LinearLayout.LayoutParams(
++        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
++    buttonsParams.topMargin = Math.round(20 * density);
++
++    final Button skip = new Button(activity);
++    skip.setText("Skip");
++    final Button next = new Button(activity);
++    buttons.addView(skip, new LinearLayout.LayoutParams(0,
++        LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
++    buttons.addView(next, new LinearLayout.LayoutParams(0,
++        LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
++    column.addView(buttons, buttonsParams);
++
++    FrameLayout.LayoutParams columnParams = new FrameLayout.LayoutParams(
++        FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);
++    columnParams.gravity = Gravity.CENTER;
++    root.addView(column, columnParams);
++
++    final int[] current = {0};
++    final Onboarding self = this;
++    skip.setOnClickListener(new View.OnClickListener() {
++      @Override
++      public void onClick(View view) {
++        self.finishOnboarding();
++      }
++    });
++    next.setOnClickListener(new View.OnClickListener() {
++      @Override
++      public void onClick(View view) {
++        if (current[0] < parsed.size() - 1) {
++          current[0]++;
++          self.renderPage(parsed, current[0], image, title, text, indicator, skip, next);
++        } else {
++          self.finishOnboarding();
++        }
++      }
++    });
++
++    renderPage(parsed, 0, image, title, text, indicator, skip, next);
++
++    content.addView(root, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
++        FrameLayout.LayoutParams.MATCH_PARENT));
++    overlay = root;
++  }
++
++  private void renderPage(List<Page> pages, int index, ImageView image, TextView title,
++      TextView text, TextView indicator, Button skip, Button next) {
++    Page page = pages.get(index);
++    title.setText(page.title);
++    text.setText(page.text);
++    if (page.image.isEmpty()) {
++      image.setVisibility(View.GONE);
++    } else {
++      Drawable drawable = loadImage(page.image);
++      if (drawable == null) {
++        image.setVisibility(View.GONE);
++      } else {
++        image.setImageDrawable(drawable);
++        image.setVisibility(View.VISIBLE);
++      }
++    }
++    indicator.setText((index + 1) + " / " + pages.size());
++    boolean lastPage = index >= pages.size() - 1;
++    skip.setVisibility(lastPage ? View.INVISIBLE : View.VISIBLE);
++    next.setText(lastPage ? "Get started" : "Next");
++  }
++
++  private void finishOnboarding() {
++    hideOverlay();
++    if (remember) {
++      preferences().edit().putBoolean(KEY_FINISHED, true).apply();
++    }
++    Finished();
++  }
++
++  private Drawable loadImage(String asset) {
++    try {
++      return MediaUtil.getDrawable(form, asset);
++    } catch (IOException e) {
++      Log.w(LOG_TAG, "Unable to load onboarding image: " + asset, e);
++      return null;
++    }
++  }
++
++  private List<Page> parsePages(YailList pages) {
++    List<Page> result = new ArrayList<>();
++    if (pages == null) {
++      return result;
++    }
++    for (int i = 1; i <= pages.size(); i++) {
++      Object item = pages.get(i);
++      if (item instanceof YailDictionary || item instanceof Map) {
++        Map<?, ?> map = (Map<?, ?>) item;
++        result.add(new Page(lookup(map, "Title", "title"), lookup(map, "Text", "text"),
++            lookup(map, "Image", "image")));
++      } else if (item instanceof YailList) {
++        YailList row = (YailList) item;
++        result.add(new Page(element(row, 1), element(row, 2), element(row, 3)));
++      } else {
++        result.add(new Page(valueOf(item), "", ""));
++      }
++    }
++    return result;
++  }
++
++  private static String lookup(Map<?, ?> map, String... keys) {
++    for (String key : keys) {
++      if (map.containsKey(key)) {
++        return valueOf(map.get(key));
++      }
++    }
++    return "";
++  }
++
++  private static String element(YailList row, int index) {
++    if (row != null && index >= 1 && index <= row.size()) {
++      return valueOf(row.get(index));
++    }
++    return "";
++  }
++
++  private static String valueOf(Object value) {
++    if (value == null) {
++      return "";
++    }
++    if (value instanceof YailList) {
++      YailList list = (YailList) value;
++      if (list.size() == 0) {
++        return "";
++      }
++      return valueOf(list.get(1));
++    }
++    return value.toString();
++  }
++
++  private void hideOverlay() {
++    if (overlay != null) {
++      ViewGroup parent = (ViewGroup) overlay.getParent();
++      if (parent != null) {
++        parent.removeView(overlay);
++      }
++      overlay = null;
++    }
++  }
++
++  @Override
++  public void onDestroy() {
++    hideOverlay();
++  }
++}
