@@ -1,0 +1,271 @@
+diff --git b/appinventor/components/src/com/google/appinventor/components/runtime/SQLite.java b/appinventor/components/src/com/google/appinventor/components/runtime/SQLite.java
+new file mode 100644
+index 0000000..f562c3f
+--- /dev/null
++++ b/appinventor/components/src/com/google/appinventor/components/runtime/SQLite.java
+@@ -0,0 +1,265 @@
++// -*- mode: java; c-basic-offset: 2 -*-
++// Copyright 2026 App Inventor-NEXT contributors
++// Released under the Apache License, Version 2.0
++// http://www.apache.org/licenses/LICENSE-2.0
++
++package com.google.appinventor.components.runtime;
++
++import android.content.Context;
++import android.database.Cursor;
++import android.database.sqlite.SQLiteDatabase;
++import android.database.sqlite.SQLiteException;
++import android.database.sqlite.SQLiteStatement;
++import android.util.Base64;
++import android.util.Log;
++import com.google.appinventor.components.annotations.DesignerComponent;
++import com.google.appinventor.components.annotations.DesignerProperty;
++import com.google.appinventor.components.annotations.PropertyCategory;
++import com.google.appinventor.components.annotations.SimpleEvent;
++import com.google.appinventor.components.annotations.SimpleFunction;
++import com.google.appinventor.components.annotations.SimpleObject;
++import com.google.appinventor.components.annotations.SimpleProperty;
++import com.google.appinventor.components.common.ComponentCategory;
++import com.google.appinventor.components.common.PropertyTypeConstants;
++import com.google.appinventor.components.runtime.util.YailDictionary;
++import com.google.appinventor.components.runtime.util.YailList;
++import java.util.ArrayList;
++import java.util.List;
++
++/**
++ * A local SQLite database stored in the app's private storage.
++ *
++ * <p>Use {@code Execute} for statements that do not return rows (CREATE TABLE, INSERT, UPDATE,
++ * DELETE) and {@code Query} for SELECT. Put values in the {@code bindArgs} list and use
++ * {@code ?} placeholders in the SQL text, so text typed by users cannot change the SQL.
++ *
++ * <p>The database file stays on the phone until the user clears the app data or uninstalls the
++ * app.
++ */
++@DesignerComponent(version = 1,
++    nonVisible = true,
++    description = "A local SQLite database stored on the phone. Use Execute for CREATE TABLE, "
++        + "INSERT, UPDATE, and DELETE statements, and Query for SELECT statements. Put values "
++        + "in the bindArgs list with ? placeholders in the SQL text.",
++    category = ComponentCategory.STORAGE,
++    iconName = "images/tinyDB.png")
++@SimpleObject
++public final class SQLite extends AndroidNonvisibleComponent implements OnDestroyListener {
++
++  private static final String LOG_TAG = "SQLite";
++  private static final String DEFAULT_DATABASE_NAME = "appinventor.db";
++
++  private final Context context;
++  private SQLiteDatabase database;
++  private String databaseName = DEFAULT_DATABASE_NAME;
++
++  /**
++   * Creates a new SQLite component.
++   *
++   * @param container  container, the component will be placed in
++   */
++  public SQLite(ComponentContainer container) {
++    super(container.$form());
++    context = container.$context().getApplicationContext();
++    form.registerForOnDestroy(this);
++  }
++
++  /**
++   * Returns the name of the database file.
++   *
++   * @return  the database file name
++   */
++  @SimpleProperty(
++      category = PropertyCategory.BEHAVIOR,
++      description = "The name of the database file in the app's private storage.")
++  public String DatabaseName() {
++    return databaseName;
++  }
++
++  /**
++   * Sets the database file name. Letters, digits, dots, dashes, and underscores only.
++   *
++   * @param name  the database file name
++   */
++  @DesignerProperty(editorType = PropertyTypeConstants.PROPERTY_TYPE_STRING,
++      defaultValue = DEFAULT_DATABASE_NAME)
++  @SimpleProperty
++  public void DatabaseName(String name) {
++    String value = name == null ? "" : name.trim();
++    if (!value.matches("[A-Za-z0-9._-]{1,64}")) {
++      Log.w(LOG_TAG, "Invalid database name: " + name);
++      return;
++    }
++    if (value.equals(databaseName)) {
++      return;
++    }
++    closeDatabase();
++    databaseName = value;
++  }
++
++  /**
++   * Runs a SQL statement that does not return rows, such as CREATE TABLE, INSERT, UPDATE, or
++   * DELETE. Use ? placeholders in the SQL text and put the values in bindArgs.
++   *
++   * @param sql  the SQL statement
++   * @param bindArgs  list of values for the ? placeholders
++   * @return  the number of rows changed
++   */
++  @SimpleFunction(description = "Runs a SQL statement that does not return rows (CREATE TABLE, "
++      + "INSERT, UPDATE, DELETE). Put values for ? placeholders in bindArgs. Returns the "
++      + "number of rows changed.")
++  public int Execute(String sql, YailList bindArgs) {
++    if (sql == null || sql.trim().isEmpty()) {
++      return 0;
++    }
++    SQLiteStatement statement = null;
++    try {
++      statement = getDatabase().compileStatement(sql);
++      if (bindArgs != null) {
++        for (int i = 1; i <= bindArgs.size(); i++) {
++          bindArgument(statement, i, bindArgs.get(i));
++        }
++      }
++      int rows = statement.executeUpdateDelete();
++      return Math.max(rows, 0);
++    } catch (Exception e) {
++      reportError(e);
++      return 0;
++    } finally {
++      if (statement != null) {
++        statement.close();
++      }
++    }
++  }
++
++  /**
++   * Runs a SELECT statement. Use ? placeholders in the SQL text and put the values in
++   * bindArgs. Returns a list of rows. Each row is a dictionary with the column names as keys.
++   *
++   * @param sql  the SELECT statement
++   * @param bindArgs  list of values for the ? placeholders
++   * @return  a list of rows as dictionaries
++   */
++  @SimpleFunction(description = "Runs a SELECT statement. Put values for ? placeholders in "
++      + "bindArgs. Returns a list of rows. Each row is a dictionary with column names as keys.")
++  public YailList Query(String sql, YailList bindArgs) {
++    List<Object> rows = new ArrayList<>();
++    if (sql == null || sql.trim().isEmpty()) {
++      return YailList.makeList(rows);
++    }
++    Cursor cursor = null;
++    try {
++      cursor = getDatabase().rawQuery(sql, toStringArray(bindArgs));
++      String[] columns = cursor.getColumnNames();
++      while (cursor.moveToNext()) {
++        YailDictionary row = new YailDictionary();
++        for (int i = 0; i < columns.length; i++) {
++          row.put(columns[i], readValue(cursor, i));
++        }
++        rows.add(row);
++      }
++    } catch (Exception e) {
++      reportError(e);
++    } finally {
++      if (cursor != null) {
++        cursor.close();
++      }
++    }
++    return YailList.makeList(rows);
++  }
++
++  /**
++   * Closes the database file. It opens again on the next Execute or Query call.
++   */
++  @SimpleFunction(description = "Closes the database file. It opens again on the next Execute "
++      + "or Query call.")
++  public void Close() {
++    closeDatabase();
++  }
++
++  /**
++   * Indicates that a SQL statement failed, for example because of a syntax error or a missing
++   * table.
++   *
++   * @param message  a short description of the error
++   */
++  @SimpleEvent(description = "A SQL statement failed, for example because of a syntax error "
++      + "or a missing table. The message gives the reason.")
++  public void ErrorOccurred(String message) {
++    EventDispatcher.dispatchEvent(this, "ErrorOccurred", message);
++  }
++
++  private SQLiteDatabase getDatabase() {
++    if (database == null || !database.isOpen()) {
++      database = context.openOrCreateDatabase(databaseName, Context.MODE_PRIVATE, null);
++    }
++    return database;
++  }
++
++  private void closeDatabase() {
++    if (database != null) {
++      try {
++        database.close();
++      } catch (Exception e) {
++        Log.w(LOG_TAG, "Unable to close database", e);
++      }
++      database = null;
++    }
++  }
++
++  private void reportError(Exception e) {
++    String message = e.getMessage();
++    if (message == null || message.isEmpty()) {
++      message = e.getClass().getSimpleName();
++    }
++    Log.w(LOG_TAG, "SQL error: " + message);
++    ErrorOccurred(message);
++  }
++
++  private static void bindArgument(SQLiteStatement statement, int index, Object value) {
++    if (value == null) {
++      statement.bindNull(index);
++    } else if (value instanceof Integer || value instanceof Long || value instanceof Short
++        || value instanceof Byte) {
++      statement.bindLong(index, ((Number) value).longValue());
++    } else if (value instanceof Float || value instanceof Double) {
++      statement.bindDouble(index, ((Number) value).doubleValue());
++    } else if (value instanceof Boolean) {
++      statement.bindLong(index, ((Boolean) value) ? 1 : 0);
++    } else {
++      statement.bindString(index, value.toString());
++    }
++  }
++
++  private static String[] toStringArray(YailList bindArgs) {
++    if (bindArgs == null) {
++      return new String[0];
++    }
++    String[] result = new String[bindArgs.size()];
++    for (int i = 1; i <= bindArgs.size(); i++) {
++      Object value = bindArgs.get(i);
++      result[i - 1] = value == null ? "" : value.toString();
++    }
++    return result;
++  }
++
++  private static Object readValue(Cursor cursor, int index) {
++    switch (cursor.getType(index)) {
++      case Cursor.FIELD_TYPE_INTEGER:
++        return cursor.getLong(index);
++      case Cursor.FIELD_TYPE_FLOAT:
++        return cursor.getDouble(index);
++      case Cursor.FIELD_TYPE_BLOB:
++        return Base64.encodeToString(cursor.getBlob(index), Base64.NO_WRAP);
++      case Cursor.FIELD_TYPE_NULL:
++        return "";
++      default:
++        return cursor.getString(index);
++    }
++  }
++
++  @Override
++  public void onDestroy() {
++    closeDatabase();
++  }
++}

@@ -8,7 +8,7 @@
   <img alt="Platform: Windows x64" src="https://img.shields.io/badge/Platform-Windows_x64-22d3ee?style=for-the-badge&labelColor=0b1026">
   <img alt="Templates: 20" src="https://img.shields.io/badge/Templates-20-8b5cf6?style=for-the-badge&labelColor=0b1026">
   <img alt="MCP server 0.13.0" src="https://img.shields.io/badge/MCP-0.13.0-8b5cf6?style=for-the-badge&labelColor=0b1026">
-  <img alt="Patches: 80" src="https://img.shields.io/badge/Patches-80-ec4899?style=for-the-badge&labelColor=0b1026">
+  <img alt="Patches: 81" src="https://img.shields.io/badge/Patches-81-ec4899?style=for-the-badge&labelColor=0b1026">
 </p>
 
 <h1 align="center">Build apps with blocks. Run the editor on your PC.</h1>
@@ -36,7 +36,7 @@ The release includes:
 | `AppInventor-NEXT-Local-Windows.zip` | 406 MB | Full local editor: Jetty, PostgreSQL, Java 21 runtime, buildserver, launcher, 20 templates |
 | `AppInventor-NEXT.exe` | 9.2 MB | Launcher only, for a portable folder that is already set up |
 | `AppInventorNEXT-MCP.exe` | 9.3 MB | One-file MCP server for AI coding tools |
-| `AppInventor-NEXT-v0.1.21-patches.zip` | 24 MB | All 80 patches for the upstream source tree |
+| `AppInventor-NEXT-v0.1.22-patches.zip` | 24 MB | All 81 patches for the upstream source tree |
 
 ### Run it
 
@@ -72,8 +72,9 @@ Keep the console window open. Press `Ctrl+C` to stop the server.
 - **Theme bar colors** — built apps now set the status bar and navigation bar color to the app's `PrimaryColorDark`. On Android 6+ a light bar automatically gets dark status bar icons.
 - **Onboarding pages** — the new non-visible `Onboarding` component (User Interface palette) shows a full screen first-run introduction with a few pages. Each page has a title, a text, and an optional image asset. Use `Show(pages)` or `ShowOnce(pages)`; the user taps Next or Skip, and the `Finished` event fires. `HasFinished()` and `Reset()` read and clear the saved flag, and the `Remember` property sets whether finishing saves it.
 - **Secure storage** — the new non-visible `SecureStorage` component (Storage palette) saves small secrets such as API tokens with AES-256-GCM encryption using a key kept in the Android Keystore (Android 6.0+). Blocks: `Save`, `Get`, `HasKey`, `Remove`, `Clear`, and `Keys`. On older Android versions values are saved without encryption.
+- **Local SQLite database** — the new non-visible `SQLite` component (Storage palette) stores rows in a local SQLite database file on the phone. `Execute(sql, bindArgs)` runs CREATE TABLE, INSERT, UPDATE, and DELETE and returns the number of rows changed. `Query(sql, bindArgs)` runs SELECT and returns a list of rows as dictionaries. Use `?` placeholders with `bindArgs`, and listen to the `ErrorOccurred` event for SQL errors. The `DatabaseName` property sets the file name.
 - **16 KB page alignment** — built APKs are zip-aligned with 16 KB page alignment for native libraries (`zipalign -P 16`), as Android 15+ and Google Play require for apps with native code. Built apps target Android 16 (API 36), the level Google Play requires for new apps and updates since 31 August 2026.
-- **Hardened server and buildserver** — 80 patches for URL fetching, uploads, cookies, build callbacks, dependencies, logging, and more.
+- **Hardened server and buildserver** — 81 patches for URL fetching, uploads, cookies, build callbacks, dependencies, logging, and more.
 - **MCP server** — gives AI coding tools grounded facts about components, blocks, docs, templates, and `.aia` files.
 
 ## MCP server
